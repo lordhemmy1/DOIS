@@ -3717,3 +3717,1544 @@ const LeadsPage = {
   }
 };
 </script>
+<script>
+// ---- M4: OUTREACH CENTER PAGE ----
+
+const OutreachPage = {
+  async render() {
+    const allLeads = await DB.getAll('leads');
+    const allDomains = await DB.getAll('domains');
+    const allTemplates = await TemplateManager.getAllTemplates();
+
+    const queue = allLeads.filter(l =>
+      (l.priority === 'HIGH' || l.priority === 'MEDIUM') &&
+      l.outreach_status === 'not_contacted' &&
+      l.domain_tier !== 'C'
+    ).sort((a,b) => b.total_lead_score - a.total_lead_score);
+
+    const followUpDue = allLeads.filter(l => {
+      if (l.outreach_status !== 'emailed') return false;
+      if (!l.email_sent_at) return false;
+      const daysSince = (Date.now() - l.email_sent_at) / 86400000;
+      const nextDay = l.follow_up_count === 0 ? 3 : l.follow_up_count === 1 ? 7 : l.follow_up_count === 2 ? 14 : 999;
+      return daysSince >= nextDay;
+    });
+
+    const manualIntervention = allLeads.filter(l => l.manual_intervention && l.outreach_status === 'replied');
+    const negotiating = allLeads.filter(l => l.outreach_status === 'negotiating');
+    const emailed = allLeads.filter(l => l.email_sent_at);
+    const replied = allLeads.filter(l => l.reply_received_at);
+
+    return `
+<div class="section-header mb-20">
+  <div>
+    <div class="section-title">Outreach Center</div>
+    <div class="section-sub">Email queue, follow-ups, and manual intervention tracking</div>
+  </div>
+</div>
+
+${manualIntervention.length > 0 ? `
+<div class="alert alert-warning">
+  🧑 <strong>Human Intervention Required:</strong> ${manualIntervention.length} lead${manualIntervention.length!==1?'s have':' has'} replied and need${manualIntervention.length===1?'s':''} your personal attention.
+  <button class="btn btn-sm btn-warning" style="margin-left:12px" onclick="OutreachPage.scrollToSection('manual')">View Replies →</button>
+</div>` : ''}
+
+<!-- KPI ROW -->
+<div class="kpi-grid mb-20">
+  <div class="kpi-card blue">
+    <div class="kpi-label">Email Queue</div>
+    <div class="kpi-value">${queue.length}</div>
+    <div class="kpi-sub">Ready to contact</div>
+  </div>
+  <div class="kpi-card yellow">
+    <div class="kpi-label">Follow-ups Due</div>
+    <div class="kpi-value">${followUpDue.length}</div>
+    <div class="kpi-sub">Overdue sequences</div>
+  </div>
+  <div class="kpi-card red">
+    <div class="kpi-label">Manual Intervention</div>
+    <div class="kpi-value">${manualIntervention.length}</div>
+    <div class="kpi-sub">Replies awaiting you</div>
+  </div>
+  <div class="kpi-card purple">
+    <div class="kpi-label">In Negotiation</div>
+    <div class="kpi-value">${negotiating.length}</div>
+    <div class="kpi-sub">Active deal threads</div>
+  </div>
+  <div class="kpi-card green">
+    <div class="kpi-label">Emails Sent</div>
+    <div class="kpi-value">${emailed.length}</div>
+    <div class="kpi-sub">${replied.length} replied back</div>
+  </div>
+  <div class="kpi-card cyan">
+    <div class="kpi-label">Active Templates</div>
+    <div class="kpi-value">${allTemplates.filter(t=>!t.retired).length}</div>
+    <div class="kpi-sub">${allTemplates.filter(t=>t.retired).length} retired</div>
+  </div>
+</div>
+
+<!-- EMAIL QUEUE -->
+<div class="card mb-20" id="outreach-queue">
+  <div class="card-header">
+    <div class="card-title" style="margin:0">📬 Email Queue — HIGH & MEDIUM Priority</div>
+    <div class="flex gap-8">
+      <span class="text-muted text-sm">${queue.length} leads ready</span>
+    </div>
+  </div>
+  ${queue.length === 0 ? `
+  <div class="empty-state" style="padding:40px">
+    <div class="empty-state-icon">✅</div>
+    <div class="empty-state-title">Queue Empty</div>
+    <div class="empty-state-sub">All HIGH and MEDIUM priority leads have been contacted, or you have no qualified leads yet.</div>
+  </div>` :
+  queue.slice(0,20).map(l => {
+    const hooks = (() => { try { return JSON.parse(l.personalization_hooks||'[]'); } catch { return []; } })();
+    return `
+  <div style="border-bottom:1px solid var(--border);padding:16px 0;display:flex;gap:16px;align-items:flex-start" id="queue-item-${l.lead_id}">
+    <div style="flex:1;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+        <span class="priority-badge ${priorityClass(l.priority)}">${l.priority}</span>
+        <span class="tier-badge ${tierClass(l.domain_tier)}">${l.domain_tier}</span>
+        <span style="font-size:14px;font-weight:700">${escHtml(l.contact_name||'Unknown')}</span>
+        <span class="text-muted">@</span>
+        <span style="font-size:14px;font-weight:600">${escHtml(l.company_name||'—')}</span>
+        <span class="text-muted text-sm">· ${escHtml(l.domain)} · Score: ${l.total_lead_score}</span>
+      </div>
+      <div style="font-size:12px;color:var(--text-secondary);margin-bottom:6px">${escHtml(l.contact_title||'—')} · ${escHtml(l.email_primary||'No email')} · ${escHtml(l.company_hq||'—')}</div>
+      ${hooks.length > 0 ? `<div style="font-size:11px;color:var(--text-muted)">Hooks: ${hooks.map(h=>escHtml(h)).join(' · ')}</div>` : ''}
+    </div>
+    <div class="flex gap-8" style="flex-shrink:0;flex-wrap:wrap">
+      ${l.email_sequence ? `
+      <button class="btn btn-primary btn-sm" onclick="OutreachPage.viewEmailSequence('${l.lead_id}')">✉ View Email</button>
+      <button class="btn btn-success btn-sm" onclick="OutreachPage.markEmailSent('${l.lead_id}')">✓ Sent</button>` : `
+      <button class="btn btn-primary btn-sm" onclick="OutreachPage.generateEmail('${l.lead_id}')">⚡ Generate Email</button>`}
+      <button class="btn btn-secondary btn-sm" onclick="LeadsPage.viewLead('${l.lead_id}')">View</button>
+    </div>
+  </div>`;
+  }).join('')}
+  ${queue.length > 20 ? `<div style="text-align:center;padding:12px;color:var(--text-muted);font-size:12px">Showing 20 of ${queue.length} leads. Filter by domain or priority in the Lead Pipeline to see all.</div>` : ''}
+</div>
+
+<!-- FOLLOW-UPS DUE -->
+${followUpDue.length > 0 ? `
+<div class="card mb-20">
+  <div class="card-header">
+    <div class="card-title" style="margin:0">⏰ Follow-ups Due</div>
+    <span class="text-muted text-sm">${followUpDue.length} overdue</span>
+  </div>
+  ${followUpDue.map(l => {
+    const daysSince = Math.floor((Date.now() - l.email_sent_at) / 86400000);
+    const followUpNum = l.follow_up_count + 1;
+    const seq = l.email_sequence ? (() => { try { return JSON.parse(l.email_sequence); } catch { return null; } })() : null;
+    const followUpKey = `followup_${followUpNum}`;
+    const followUp = seq?.[followUpKey] || null;
+    return `
+  <div style="border-bottom:1px solid var(--border);padding:14px 0;display:flex;gap:12px;align-items:flex-start">
+    <div class="followup-day">${followUpNum}</div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:13px;font-weight:600">${escHtml(l.contact_name||'—')} @ ${escHtml(l.company_name||'—')}</div>
+      <div style="font-size:11px;color:var(--text-muted)">${escHtml(l.domain)} · ${daysSince} days since last email · Follow-up #${followUpNum}</div>
+      ${followUp ? `<div style="font-size:12px;color:var(--text-secondary);margin-top:4px">Subject: ${escHtml(followUp.subject||'—')}</div>` : ''}
+    </div>
+    <div class="flex gap-8">
+      ${followUp ? `<button class="btn btn-primary btn-sm" onclick="OutreachPage.sendFollowUp('${l.lead_id}',${followUpNum})">✉ Send Follow-up ${followUpNum}</button>` : `<button class="btn btn-secondary btn-sm" onclick="OutreachPage.generateEmail('${l.lead_id}')">⚡ Regenerate</button>`}
+      <button class="btn btn-danger btn-sm" onclick="OutreachPage.markDead('${l.lead_id}')">✕ Dead</button>
+    </div>
+  </div>`;
+  }).join('')}
+</div>` : ''}
+
+<!-- MANUAL INTERVENTION -->
+<div class="card mb-20" id="manual">
+  <div class="card-header">
+    <div class="card-title" style="margin:0">🧑 Manual Intervention — Replies Received</div>
+    <span class="text-muted text-sm">${manualIntervention.length} active</span>
+  </div>
+  ${manualIntervention.length === 0 ? `
+  <div style="padding:20px;text-align:center;color:var(--text-muted);font-size:13px">No replies awaiting action.</div>` :
+  manualIntervention.map(l => `
+  <div style="border-bottom:1px solid var(--border);padding:14px 0">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+      <span class="status-badge status-replied">REPLIED</span>
+      <span style="font-size:14px;font-weight:700">${escHtml(l.contact_name||'—')}</span>
+      <span class="text-muted">@</span>
+      <span style="font-size:14px;font-weight:600">${escHtml(l.company_name||'—')}</span>
+      <span class="text-muted text-sm">· ${escHtml(l.domain)}</span>
+    </div>
+    ${l.reply_content ? `<div style="font-size:12px;color:var(--text-secondary);padding:8px;background:var(--bg-primary);border-radius:6px;margin-bottom:8px;max-height:80px;overflow:hidden">${escHtml(l.reply_content.substring(0,300))}${l.reply_content.length>300?'…':''}</div>` : ''}
+    <div class="flex gap-8">
+      <button class="btn btn-warning btn-sm" onclick="LeadsPage.analyzeReply('${l.lead_id}')">🔍 Analyze Reply</button>
+      <button class="btn btn-success btn-sm" onclick="LeadsPage.updateStatus('${l.lead_id}','negotiating')">→ Move to Negotiating</button>
+      <button class="btn btn-secondary btn-sm" onclick="LeadsPage.viewLead('${l.lead_id}')">View Full Lead</button>
+    </div>
+  </div>`).join('')}
+</div>
+
+<!-- TEMPLATE LIBRARY -->
+<div class="card mb-20">
+  <div class="card-header">
+    <div class="card-title" style="margin:0">📚 Template Library</div>
+    <button class="btn btn-secondary btn-sm" onclick="OutreachPage.generateNewTemplate()">+ New Template</button>
+  </div>
+  ${allTemplates.length === 0 ? `
+  <div style="padding:20px;text-align:center;color:var(--text-muted);font-size:13px">No templates saved. Generate emails for leads to build your library.</div>` :
+  `<div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Subject</th>
+          <th>Tier</th>
+          <th>Tone</th>
+          <th>Sends</th>
+          <th>Opens</th>
+          <th>Replies</th>
+          <th>Reply Rate</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${allTemplates.slice(0,30).map(t => `
+        <tr style="${t.retired?'opacity:0.5':''}">
+          <td style="max-width:240px"><div class="truncate" title="${escHtml(t.subject)}">${escHtml(t.subject||'—')}</div></td>
+          <td><span class="tier-badge ${tierClass(t.domain_tier)}">${t.domain_tier}</span></td>
+          <td><span style="font-size:11px;color:var(--text-secondary)">${escHtml(t.tone||'—')}</span></td>
+          <td>${t.sends||0}</td>
+          <td>${t.opens||0}</td>
+          <td>${t.replies||0}</td>
+          <td style="color:${(t.reply_rate||0)>=0.15?'var(--green)':(t.reply_rate||0)>=0.05?'var(--yellow)':'var(--red)'}">
+            ${((t.reply_rate||0)*100).toFixed(1)}%
+          </td>
+          <td>
+            ${t.retired ?
+              '<span style="font-size:11px;color:var(--text-muted)">Retired</span>' :
+              `<span class="status-badge status-active">Active</span>`}
+          </td>
+          <td>
+            <div class="table-actions">
+              <button class="btn btn-secondary btn-xs" onclick="OutreachPage.viewTemplate('${t.template_id}')">View</button>
+              ${!t.retired ? `<button class="btn btn-danger btn-xs" onclick="OutreachPage.retireTemplate('${t.template_id}')">Retire</button>` : ''}
+            </div>
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`}
+</div>`;
+  },
+
+  scrollToSection(id) {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth' });
+  },
+
+  async generateEmail(leadId) {
+    const lead = await DB.get('leads', leadId);
+    if (!lead) return;
+    const allDomains = await DB.getAll('domains');
+    const domain = allDomains.find(d => d.domain === lead.domain);
+    if (!domain?.score_card) { Toast.show('Domain score card not found.', 'error'); return; }
+
+    if (lead.priority === 'DISQUALIFY') { Toast.show('Cannot generate email for DISQUALIFY priority lead.', 'warning'); return; }
+    if (domain.score_card.final_tier === 'C') { Toast.show('C-tier domains do not receive active outreach.', 'warning'); return; }
+
+    Toast.show(`Generating email sequence for ${lead.contact_name||lead.company_name}…`, 'info');
+
+    try {
+      const seq = await LeadEngine.generateEmailSequence(lead, domain.score_card);
+      lead.email_sequence = JSON.stringify(seq);
+      lead.email_subject = seq.subject;
+      lead.email_body = seq.body;
+      await DB.put('leads', lead);
+
+      await TemplateManager.saveTemplate({
+        domain_tier: lead.domain_tier,
+        tone: lead.tone_recommendation || 'consultative',
+        buyer_persona: lead.contact_title || 'founder',
+        subject: seq.subject,
+        body: seq.body,
+        followup_1: seq.followup_1,
+        followup_2: seq.followup_2,
+        followup_3: seq.followup_3,
+        llm_used: seq.llm_used || LLMManager.getActiveModel()
+      });
+
+      this.viewEmailSequence(leadId);
+      await App.renderPage('outreach');
+    } catch (err) {
+      Toast.show('Email generation failed: ' + err.message, 'error');
+    }
+  },
+
+  async viewEmailSequence(leadId) {
+    const lead = await DB.get('leads', leadId);
+    if (!lead || !lead.email_sequence) { Toast.show('No email sequence found. Generate one first.', 'error'); return; }
+    const seq = (() => { try { return JSON.parse(lead.email_sequence); } catch { return {}; } })();
+    const allDomains = await DB.getAll('domains');
+    const domain = allDomains.find(d => d.domain === lead.domain);
+    const sc = domain?.score_card || {};
+
+    const settings = await DB.getSettings();
+    const toEmail = lead.email_primary || '';
+    const ownerEmail = settings.ownerEmail || '';
+
+    const mkMailto = (subject, body) => {
+      return `mailto:${encodeURIComponent(toEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    };
+
+    const id = 'email-sequence';
+    const html = `
+<div class="modal-header">
+  <div class="modal-title">Email Sequence — ${escHtml(lead.contact_name||'—')} @ ${escHtml(lead.company_name||'—')}</div>
+  <button class="modal-close" onclick="Modal.close('${id}')">&times;</button>
+</div>
+<div class="modal-body">
+  <div class="flex gap-8 mb-16" style="flex-wrap:wrap">
+    <span class="priority-badge ${priorityClass(lead.priority)}">${lead.priority}</span>
+    <span class="tier-badge ${tierClass(lead.domain_tier)}">${lead.domain_tier}</span>
+    <span style="font-size:13px;color:var(--text-secondary)">${escHtml(lead.domain)} · Ask: ${formatMoney(sc.valuation?.recommended_ask||0)}</span>
+    ${lead.email_sent_at ? `<span class="status-badge status-emailed">Sent ${timeAgo(lead.email_sent_at)}</span>` : ''}
+  </div>
+
+  <!-- INITIAL EMAIL -->
+  <div class="card mb-16" style="padding:16px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <div style="font-size:12px;font-weight:700;color:var(--accent);text-transform:uppercase">Initial Email</div>
+      <div class="flex gap-8">
+        <a href="${mkMailto(seq.subject||'',seq.body||'')}" class="btn btn-primary btn-sm">📧 Open in Mail</a>
+        <button class="btn btn-success btn-sm" onclick="OutreachPage.confirmSent('${leadId}','${id}')">✓ Mark as Sent</button>
+      </div>
+    </div>
+    <div style="margin-bottom:8px">
+      <div class="form-label">Subject</div>
+      <input class="form-input" id="seq-subject" value="${escHtml(seq.subject||'')}">
+    </div>
+    <div>
+      <div class="form-label">Body</div>
+      <textarea class="form-textarea" id="seq-body" style="min-height:200px">${escHtml(seq.body||'')}</textarea>
+    </div>
+  </div>
+
+  <!-- FOLLOW-UP TIMELINE -->
+  <div class="form-label mb-12">Follow-up Sequence</div>
+  <div class="followup-timeline">
+    ${[seq.followup_1, seq.followup_2, seq.followup_3].filter(Boolean).map((fu, i) => `
+    <div class="followup-item">
+      <div class="followup-day">D${fu.send_day||[3,7,14][i]}</div>
+      <div class="followup-content">
+        <div class="followup-subject">${escHtml(fu.subject||'—')}</div>
+        <div class="followup-preview">${escHtml((fu.body||'').substring(0,120))}…</div>
+        <div class="flex gap-8 mt-8">
+          <a href="${mkMailto(fu.subject||'',fu.body||'')}" class="btn btn-secondary btn-xs">📧 Open in Mail</a>
+          <button class="btn btn-secondary btn-xs" onclick="OutreachPage.expandFollowUp(${i},${JSON.stringify(fu).replace(/"/g,'&quot;')})">Expand</button>
+          <button class="btn btn-success btn-xs" onclick="OutreachPage.markFollowUpSent('${leadId}',${i+1})">✓ Sent</button>
+        </div>
+      </div>
+    </div>`).join('')}
+  </div>
+
+  <div class="alert alert-info mt-16">All emails are sent via your default mail client. DOIS does not auto-send. Mark each email as sent to track your outreach status.</div>
+</div>
+<div class="modal-footer">
+  <button class="btn btn-secondary" onclick="OutreachPage.generateEmail('${leadId}');Modal.close('${id}')">🔄 Regenerate</button>
+  <button class="btn btn-secondary" onclick="Modal.close('${id}')">Close</button>
+</div>`;
+    Modal.open(id, html, { size: 'lg' });
+  },
+
+  async confirmSent(leadId, modalId) {
+    const lead = await DB.get('leads', leadId);
+    if (!lead) return;
+    const subject = document.getElementById('seq-subject')?.value || lead.email_subject;
+    const body = document.getElementById('seq-body')?.value || lead.email_body;
+    lead.email_subject = subject;
+    lead.email_body = body;
+    lead.email_sent_at = Date.now();
+    lead.outreach_status = 'emailed';
+    await DB.put('leads', lead);
+
+    const templateId = (await TemplateManager.getAllTemplates()).find(t => t.subject === subject)?.template_id;
+    if (templateId) await TemplateManager.updateStats(templateId, 'send');
+
+    await DB.logActivity('email_sent', `Email sent to ${lead.contact_name||lead.company_name} (${lead.domain})`, lead.domain, { lead_id: leadId });
+
+    const settings = await DB.getSettings();
+    await DB.addNotification('Email Sent', lead.domain, { name: lead.contact_name, company: lead.company_name, score: lead.total_lead_score, priority: lead.priority }, false, `To: ${lead.email_primary}`);
+    await NotificationSystem.sendOwnerEmail('Email Sent', lead.domain, { tier: lead.domain_tier, name: lead.contact_name, company: lead.company_name, priority: lead.priority, score: lead.total_lead_score, actionRequired: false }, settings);
+
+    Toast.show(`Email marked as sent to ${lead.contact_name||lead.company_name}.`, 'success');
+    if (modalId) Modal.close(modalId);
+    await App.renderPage('outreach');
+    App.updateBadges();
+  },
+
+  async sendFollowUp(leadId, followUpNum) {
+    const lead = await DB.get('leads', leadId);
+    if (!lead || !lead.email_sequence) return;
+    const seq = (() => { try { return JSON.parse(lead.email_sequence); } catch { return {}; } })();
+    const fu = seq[`followup_${followUpNum}`];
+    if (!fu) { Toast.show('Follow-up not found. Regenerate email sequence.', 'error'); return; }
+
+    const settings = await DB.getSettings();
+    const mailto = `mailto:${encodeURIComponent(lead.email_primary||'')}?subject=${encodeURIComponent(fu.subject||'')}&body=${encodeURIComponent(fu.body||'')}`;
+
+    const id = 'followup-send';
+    const html = `
+<div class="modal-header">
+  <div class="modal-title">Follow-up #${followUpNum} — ${escHtml(lead.contact_name||'—')}</div>
+  <button class="modal-close" onclick="Modal.close('${id}')">&times;</button>
+</div>
+<div class="modal-body">
+  <div class="email-block">
+    <div class="email-block-label">Subject</div>
+    <div class="email-subject">${escHtml(fu.subject||'—')}</div>
+  </div>
+  <div class="email-block">
+    <div class="email-block-label">Body</div>
+    <div class="email-body">${escHtml(fu.body||'—')}</div>
+  </div>
+</div>
+<div class="modal-footer">
+  <button class="btn btn-secondary" onclick="Modal.close('${id}')">Cancel</button>
+  <a href="${mailto}" class="btn btn-primary" onclick="setTimeout(()=>OutreachPage.markFollowUpSent('${leadId}',${followUpNum}),1000)">📧 Open in Mail & Mark Sent</a>
+</div>`;
+    Modal.open(id, html);
+  },
+
+  async markFollowUpSent(leadId, followUpNum) {
+    const lead = await DB.get('leads', leadId);
+    if (!lead) return;
+    lead.follow_up_count = Math.max(lead.follow_up_count || 0, followUpNum);
+    lead.email_sent_at = Date.now();
+    lead.outreach_status = 'emailed';
+    await DB.put('leads', lead);
+    await DB.logActivity('followup_sent', `Follow-up #${followUpNum} sent to ${lead.contact_name||lead.company_name}`, lead.domain);
+    Toast.show(`Follow-up #${followUpNum} marked as sent.`, 'success');
+    await App.renderPage('outreach');
+  },
+
+  expandFollowUp(index, fu) {
+    const id = 'expand-fu';
+    const html = `
+<div class="modal-header">
+  <div class="modal-title">Follow-up Email — Day ${fu.send_day||[3,7,14][index]}</div>
+  <button class="modal-close" onclick="Modal.close('${id}')">&times;</button>
+</div>
+<div class="modal-body">
+  <div class="email-block">
+    <div class="email-block-label">Subject</div>
+    <div class="email-subject">${escHtml(fu.subject||'—')}</div>
+  </div>
+  <div class="email-block">
+    <div class="email-block-label">Body</div>
+    <textarea class="form-textarea" style="min-height:200px;background:transparent;border:none;padding:0">${escHtml(fu.body||'')}</textarea>
+  </div>
+</div>
+<div class="modal-footer">
+  <button class="btn btn-secondary" onclick="navigator.clipboard.writeText(${JSON.stringify(fu.body||'')});Toast.show('Copied','success')">Copy Body</button>
+  <button class="btn btn-primary" onclick="Modal.close('${id}')">Close</button>
+</div>`;
+    Modal.open(id, html);
+  },
+
+  async markDead(leadId) {
+    const lead = await DB.get('leads', leadId);
+    if (!lead) return;
+    lead.outreach_status = 'dead';
+    lead.outcome = 'ghosted';
+    await DB.put('leads', lead);
+    Toast.show('Lead marked as dead/ghosted.', 'warning');
+    await App.renderPage('outreach');
+  },
+
+  async viewTemplate(templateId) {
+    const t = await DB.get('templates', templateId);
+    if (!t) return;
+    const id = 'view-template';
+    const html = `
+<div class="modal-header">
+  <div class="modal-title">Template — ${escHtml(t.subject||'—')}</div>
+  <button class="modal-close" onclick="Modal.close('${id}')">&times;</button>
+</div>
+<div class="modal-body">
+  <div class="flex gap-8 mb-16">
+    <span class="tier-badge ${tierClass(t.domain_tier)}">${t.domain_tier}</span>
+    <span style="font-size:12px;color:var(--text-secondary);text-transform:capitalize">${escHtml(t.tone||'—')}</span>
+    <span style="font-size:12px;color:var(--text-muted)">Reply rate: <span style="color:${(t.reply_rate||0)>=0.15?'var(--green)':(t.reply_rate||0)>=0.05?'var(--yellow)':'var(--red)'}">${((t.reply_rate||0)*100).toFixed(1)}%</span></span>
+    <span style="font-size:12px;color:var(--text-muted)">${t.sends||0} sends · ${t.replies||0} replies</span>
+  </div>
+  <div class="email-block">
+    <div class="email-block-label">Subject</div>
+    <div class="email-subject">${escHtml(t.subject||'—')}</div>
+  </div>
+  <div class="email-block">
+    <div class="email-block-label">Initial Email Body</div>
+    <div class="email-body">${escHtml(t.body||'—')}</div>
+  </div>
+  ${t.followup_1 ? `<div class="email-block"><div class="email-block-label">Follow-up 1 (Day ${t.followup_1.send_day||3})</div><div class="email-subject">${escHtml(t.followup_1.subject||'—')}</div><div class="email-body">${escHtml(t.followup_1.body||'—')}</div></div>` : ''}
+  ${t.followup_2 ? `<div class="email-block"><div class="email-block-label">Follow-up 2 (Day ${t.followup_2.send_day||7})</div><div class="email-subject">${escHtml(t.followup_2.subject||'—')}</div><div class="email-body">${escHtml(t.followup_2.body||'—')}</div></div>` : ''}
+  ${t.followup_3 ? `<div class="email-block"><div class="email-block-label">Follow-up 3 (Day ${t.followup_3.send_day||14})</div><div class="email-subject">${escHtml(t.followup_3.subject||'—')}</div><div class="email-body">${escHtml(t.followup_3.body||'—')}</div></div>` : ''}
+</div>
+<div class="modal-footer">
+  <button class="btn btn-secondary" onclick="Modal.close('${id}')">Close</button>
+</div>`;
+    Modal.open(id, html, { size: 'lg' });
+  },
+
+  async retireTemplate(templateId) {
+    const t = await DB.get('templates', templateId);
+    if (!t) return;
+    t.retired = true;
+    await DB.put('templates', t);
+    Toast.show('Template retired.', 'warning');
+    await App.renderPage('outreach');
+  },
+
+  async generateNewTemplate() {
+    const allDomains = await DB.getAll('domains');
+    if (allDomains.length === 0) { Toast.show('Add a domain first.', 'warning'); return; }
+    const id = 'gen-template';
+    const html = `
+<div class="modal-header">
+  <div class="modal-title">Generate New Email Template</div>
+  <button class="modal-close" onclick="Modal.close('${id}')">&times;</button>
+</div>
+<div class="modal-body">
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">Domain Tier</label>
+      <select class="form-select" id="gt-tier">
+        ${TIER_ORDER.filter(t=>t!=='C').map(t=>`<option value="${t}">${t}</option>`).join('')}
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Tone</label>
+      <select class="form-select" id="gt-tone">
+        <option value="consultative">Consultative</option>
+        <option value="urgent">Urgent</option>
+        <option value="FOMO">FOMO</option>
+        <option value="ROI-focused">ROI-focused</option>
+        <option value="casual">Casual</option>
+      </select>
+    </div>
+  </div>
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">Buyer Persona</label>
+      <input class="form-input" id="gt-persona" placeholder="e.g. seed-stage founder, CMO at Series B">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Industry Context</label>
+      <input class="form-input" id="gt-industry" placeholder="e.g. fintech, AI, health-tech">
+    </div>
+  </div>
+  <div class="form-group">
+    <label class="form-label">Domain</label>
+    <select class="form-select" id="gt-domain">
+      ${allDomains.map(d=>`<option value="${d.id}">${escHtml(d.domain)}</option>`).join('')}
+    </select>
+  </div>
+  <div id="gt-status" style="display:none"></div>
+</div>
+<div class="modal-footer">
+  <button class="btn btn-secondary" onclick="Modal.close('${id}')">Cancel</button>
+  <button class="btn btn-primary" id="gt-submit">⚡ Generate Template</button>
+</div>`;
+    Modal.open(id, html);
+
+    document.getElementById('gt-submit').addEventListener('click', async () => {
+      const domainId = document.getElementById('gt-domain').value;
+      const domain = await DB.get('domains', domainId);
+      if (!domain?.score_card) { Toast.show('Domain not evaluated.', 'error'); return; }
+
+      const tier = document.getElementById('gt-tier').value;
+      const tone = document.getElementById('gt-tone').value;
+      const persona = document.getElementById('gt-persona').value.trim() || 'founder';
+      const industry = document.getElementById('gt-industry').value.trim() || 'tech';
+
+      const btn = document.getElementById('gt-submit');
+      const statusEl = document.getElementById('gt-status');
+      btn.disabled = true; btn.textContent = '⏳ Generating…';
+      statusEl.style.display = 'block';
+      statusEl.innerHTML = `<div class="alert alert-info"><div class="spinner" style="display:inline-block;margin-right:8px"></div>Generating template…</div>`;
+
+      const fakeLead = {
+        contact_name: '[Founder Name]',
+        contact_title: persona,
+        company_name: '[Company Name]',
+        funding_status: tier === 'S+' || tier === 'S' ? 'Series A' : 'seed',
+        pain_points: `A ${industry} company that would benefit from owning ${domain.domain}`,
+        personalization_hooks: JSON.stringify([`Relevant to ${industry}`, `Strong brand alignment`, `Growth-phase company`]),
+        tone_recommendation: tone,
+        priority: tier === 'S+' || tier === 'S' ? 'HIGH' : 'MEDIUM'
+      };
+
+      try {
+        const seq = await LeadEngine.generateEmailSequence(fakeLead, domain.score_card);
+        const saved = await TemplateManager.saveTemplate({
+          domain_tier: tier,
+          tone,
+          buyer_persona: persona,
+          subject: seq.subject,
+          body: seq.body,
+          followup_1: seq.followup_1,
+          followup_2: seq.followup_2,
+          followup_3: seq.followup_3,
+          llm_used: seq.llm_used || LLMManager.getActiveModel()
+        });
+        Modal.close(id);
+        Toast.show('Template generated and saved.', 'success');
+        await App.renderPage('outreach');
+        setTimeout(() => OutreachPage.viewTemplate(saved.template_id), 300);
+      } catch (err) {
+        statusEl.innerHTML = `<div class="alert alert-danger">✗ ${escHtml(err.message)}</div>`;
+        btn.disabled = false; btn.textContent = '⚡ Generate Template';
+      }
+    });
+  }
+};
+
+// ---- M5: ANALYTICS PAGE ----
+
+const AnalyticsPage = {
+  charts: [],
+
+  destroyCharts() {
+    this.charts.forEach(c => { try { c.destroy(); } catch {} });
+    this.charts = [];
+  },
+
+  async render() {
+    const allLeads = await DB.getAll('leads');
+    const allDomains = await DB.getAll('domains');
+    const allTemplates = await TemplateManager.getAllTemplates();
+
+    const emailed = allLeads.filter(l => l.email_sent_at);
+    const replied = allLeads.filter(l => l.reply_received_at);
+    const sold = allLeads.filter(l => l.outcome === 'sold');
+    const soldDomains = allDomains.filter(d => d.status === 'sold');
+    const totalRevenue = soldDomains.reduce((a,d) => a+(d.sale_price||0), 0);
+    const replyRate = emailed.length > 0 ? (replied.length / emailed.length * 100).toFixed(1) : 0;
+    const convRate = emailed.length > 0 ? (sold.length / emailed.length * 100).toFixed(1) : 0;
+
+    return `
+<div class="section-header mb-20">
+  <div>
+    <div class="section-title">Analytics</div>
+    <div class="section-sub">Pipeline performance and scoring accuracy</div>
+  </div>
+  <button class="btn btn-secondary btn-sm" onclick="AnalyticsPage.refreshCharts()">↻ Refresh</button>
+</div>
+
+<!-- TOP KPIs -->
+<div class="kpi-grid mb-20">
+  <div class="kpi-card green">
+    <div class="kpi-label">Total Revenue</div>
+    <div class="kpi-value">${formatMoney(totalRevenue)}</div>
+    <div class="kpi-sub">From ${soldDomains.length} sold domains</div>
+  </div>
+  <div class="kpi-card purple">
+    <div class="kpi-label">Reply Rate</div>
+    <div class="kpi-value">${replyRate}%</div>
+    <div class="kpi-sub">${replied.length} of ${emailed.length} emails</div>
+  </div>
+  <div class="kpi-card cyan">
+    <div class="kpi-label">Conversion Rate</div>
+    <div class="kpi-value">${convRate}%</div>
+    <div class="kpi-sub">${sold.length} sales from ${emailed.length} emails</div>
+  </div>
+  <div class="kpi-card yellow">
+    <div class="kpi-label">Avg Lead Score</div>
+    <div class="kpi-value">${allLeads.length > 0 ? Math.round(allLeads.reduce((a,l)=>a+(l.total_lead_score||0),0)/allLeads.length) : 0}</div>
+    <div class="kpi-sub">Across ${allLeads.length} leads</div>
+  </div>
+  <div class="kpi-card blue">
+    <div class="kpi-label">Active Templates</div>
+    <div class="kpi-value">${allTemplates.filter(t=>!t.retired).length}</div>
+    <div class="kpi-sub">${allTemplates.filter(t=>t.retired).length} retired</div>
+  </div>
+  <div class="kpi-card red">
+    <div class="kpi-label">Domains Evaluated</div>
+    <div class="kpi-value">${allDomains.length}</div>
+    <div class="kpi-sub">${allDomains.filter(d=>d.status==='active').length} active, ${soldDomains.length} sold</div>
+  </div>
+</div>
+
+<!-- CHARTS ROW 1 -->
+<div class="grid-2 mb-20">
+  <div class="card">
+    <div class="card-title">Lead Score Distribution</div>
+    <div class="chart-container"><canvas id="chart-score-dist"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Leads by Priority & Domain Tier</div>
+    <div class="chart-container"><canvas id="chart-priority-tier"></canvas></div>
+  </div>
+</div>
+
+<!-- CHARTS ROW 2 -->
+<div class="grid-2 mb-20">
+  <div class="card">
+    <div class="card-title">Outreach Conversion Funnel</div>
+    <div class="chart-container"><canvas id="chart-funnel"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Template Reply Rate Performance</div>
+    <div class="chart-container"><canvas id="chart-templates"></canvas></div>
+  </div>
+</div>
+
+<!-- CHARTS ROW 3 -->
+<div class="grid-2 mb-20">
+  <div class="card">
+    <div class="card-title">Revenue by Domain Tier</div>
+    <div class="chart-container"><canvas id="chart-revenue-tier"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Leads Over Time (7-day buckets)</div>
+    <div class="chart-container"><canvas id="chart-leads-time"></canvas></div>
+  </div>
+</div>
+
+<!-- SOLD DOMAINS TABLE -->
+${soldDomains.length > 0 ? `
+<div class="card mb-20">
+  <div class="card-title">Sold Domain Ledger</div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Domain</th><th>Tier</th><th>Sale Price</th><th>Buyer</th><th>Buyer Type</th><th>Sold At</th></tr>
+      </thead>
+      <tbody>
+        ${soldDomains.map(d=>`
+        <tr>
+          <td style="font-weight:700">${escHtml(d.domain)}</td>
+          <td><span class="tier-badge ${tierClass(d.score_card?.final_tier||'C')}">${d.score_card?.final_tier||'?'}</span></td>
+          <td style="color:var(--green);font-weight:700">${formatMoney(d.sale_price||0)}</td>
+          <td>${escHtml(d.buyer_company||'—')}</td>
+          <td style="text-transform:capitalize">${escHtml(d.buyer_type||'—')}</td>
+          <td>${formatDate(d.sold_at)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>
+</div>` : ''}`;
+  },
+
+  async refreshCharts() {
+    this.destroyCharts();
+    const allLeads = await DB.getAll('leads');
+    const allDomains = await DB.getAll('domains');
+    const allTemplates = await TemplateManager.getAllTemplates();
+
+    const chartDefaults = {
+      color: 'rgba(255,255,255,0.7)',
+      borderColor: 'rgba(255,255,255,0.1)',
+      backgroundColor: 'rgba(255,255,255,0.05)'
+    };
+
+    const baseOptions = {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: '#9090a8', font: { size: 11 } } }
+      },
+      scales: {
+        x: { ticks: { color: '#9090a8', font: { size: 10 } }, grid: { color: '#2a2a3a' } },
+        y: { ticks: { color: '#9090a8', font: { size: 10 } }, grid: { color: '#2a2a3a' } }
+      }
+    };
+
+    // Chart 1: Lead Score Distribution
+    const scoreEl = document.getElementById('chart-score-dist');
+    if (scoreEl && allLeads.length > 0) {
+      const buckets = [0,0,0,0,0,0,0,0,0,0];
+      allLeads.forEach(l => { const b = Math.min(9, Math.floor((l.total_lead_score||0)/10)); buckets[b]++; });
+      const c1 = new Chart(scoreEl, {
+        type: 'bar',
+        data: {
+          labels: ['0-9','10-19','20-29','30-39','40-49','50-59','60-69','70-79','80-89','90-100'],
+          datasets: [{
+            label: 'Leads',
+            data: buckets,
+            backgroundColor: buckets.map((_,i) => i>=7?'rgba(239,68,68,0.7)':i>=5?'rgba(234,179,8,0.7)':'rgba(59,130,246,0.7)'),
+            borderRadius: 4
+          }]
+        },
+        options: { ...baseOptions, plugins: { ...baseOptions.plugins, legend: { display: false } } }
+      });
+      this.charts.push(c1);
+    }
+
+    // Chart 2: Priority by Tier
+    const ptEl = document.getElementById('chart-priority-tier');
+    if (ptEl) {
+      const tiers = ['S+','S','A','B','C'];
+      const priorities = ['HIGH','MEDIUM','LOW','DISQUALIFY'];
+      const colors = ['rgba(239,68,68,0.8)','rgba(234,179,8,0.8)','rgba(59,130,246,0.8)','rgba(100,100,100,0.8)'];
+      const c2 = new Chart(ptEl, {
+        type: 'bar',
+        data: {
+          labels: tiers,
+          datasets: priorities.map((p,i) => ({
+            label: p,
+            data: tiers.map(t => allLeads.filter(l=>l.domain_tier===t&&l.priority===p).length),
+            backgroundColor: colors[i],
+            borderRadius: 4
+          }))
+        },
+        options: { ...baseOptions, scales: { ...baseOptions.scales, x: { ...baseOptions.scales.x, stacked: true }, y: { ...baseOptions.scales.y, stacked: true } } }
+      });
+      this.charts.push(c2);
+    }
+
+    // Chart 3: Conversion Funnel
+    const funnelEl = document.getElementById('chart-funnel');
+    if (funnelEl) {
+      const statuses = ['not_contacted','emailed','opened','replied','negotiating','sold'];
+      const labels = ['Not Contacted','Emailed','Opened','Replied','Negotiating','Sold'];
+      const data = statuses.map(s => allLeads.filter(l=>(l.outreach_status===s||(s==='sold'&&l.outcome==='sold'))).length);
+      const c3 = new Chart(funnelEl, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Leads',
+            data,
+            backgroundColor: ['rgba(100,100,100,0.7)','rgba(59,130,246,0.7)','rgba(6,182,212,0.7)','rgba(34,197,94,0.7)','rgba(234,179,8,0.7)','rgba(168,85,247,0.7)'],
+            borderRadius: 4
+          }]
+        },
+        options: { ...baseOptions, indexAxis: 'y', plugins: { ...baseOptions.plugins, legend: { display: false } } }
+      });
+      this.charts.push(c3);
+    }
+
+    // Chart 4: Template Reply Rates
+    const templEl = document.getElementById('chart-templates');
+    if (templEl && allTemplates.length > 0) {
+      const active = allTemplates.filter(t => !t.retired && t.sends >= 1).slice(0,10);
+      const c4 = new Chart(templEl, {
+        type: 'bar',
+        data: {
+          labels: active.map(t => (t.subject||'—').substring(0,30)),
+          datasets: [{
+            label: 'Reply Rate %',
+            data: active.map(t => ((t.reply_rate||0)*100).toFixed(1)),
+            backgroundColor: active.map(t => (t.reply_rate||0)>=0.15?'rgba(34,197,94,0.7)':(t.reply_rate||0)>=0.05?'rgba(234,179,8,0.7)':'rgba(239,68,68,0.7)'),
+            borderRadius: 4
+          }]
+        },
+        options: { ...baseOptions, scales: { ...baseOptions.scales, x: { ticks: { ...baseOptions.scales.x.ticks, maxRotation: 45 } } } }
+      });
+      this.charts.push(c4);
+    }
+
+    // Chart 5: Revenue by Tier
+    const revEl = document.getElementById('chart-revenue-tier');
+    if (revEl) {
+      const soldDomains = allDomains.filter(d=>d.status==='sold');
+      const tierRevenue = {};
+      TIER_ORDER.forEach(t => { tierRevenue[t] = 0; });
+      soldDomains.forEach(d => { const t = d.score_card?.final_tier||'C'; tierRevenue[t] = (tierRevenue[t]||0)+(d.sale_price||0); });
+      const c5 = new Chart(revEl, {
+        type: 'doughnut',
+        data: {
+          labels: TIER_ORDER,
+          datasets: [{
+            data: TIER_ORDER.map(t=>tierRevenue[t]||0),
+            backgroundColor: ['rgba(255,215,0,0.8)','rgba(192,132,252,0.8)','rgba(96,165,250,0.8)','rgba(148,163,184,0.8)','rgba(239,68,68,0.8)'],
+            borderWidth: 0
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#9090a8', font: { size: 11 } } } } }
+      });
+      this.charts.push(c5);
+    }
+
+    // Chart 6: Leads Over Time
+    const timeEl = document.getElementById('chart-leads-time');
+    if (timeEl && allLeads.length > 0) {
+      const now = Date.now();
+      const bucketMs = 7 * 86400000;
+      const numBuckets = 8;
+      const buckets = Array(numBuckets).fill(0);
+      const labels = [];
+      for (let i = numBuckets - 1; i >= 0; i--) {
+        const d = new Date(now - i * bucketMs);
+        labels.push(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+      }
+      allLeads.forEach(l => {
+        if (!l.date_found) return;
+        const daysAgo = (now - l.date_found) / bucketMs;
+        const bucket = numBuckets - 1 - Math.floor(daysAgo);
+        if (bucket >= 0 && bucket < numBuckets) buckets[bucket]++;
+      });
+      const c6 = new Chart(timeEl, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Leads Added',
+            data: buckets,
+            borderColor: 'rgba(108,99,255,1)',
+            backgroundColor: 'rgba(108,99,255,0.1)',
+            fill: true,
+            tension: 0.4,
+            pointBackgroundColor: 'rgba(108,99,255,1)',
+            pointRadius: 4
+          }]
+        },
+        options: baseOptions
+      });
+      this.charts.push(c6);
+    }
+  }
+};
+
+// ---- M6: LEARNING CENTER PAGE ----
+
+const LearningPage = {
+  async render() {
+    const learningRecords = (await DB.getAll('learning')).sort((a,b) => b.timestamp - a.timestamp);
+    const settings = await DB.getSettings();
+    const allTemplates = await TemplateManager.getAllTemplates();
+    const latestAnalysis = learningRecords[0] || null;
+
+    const topTemplates = allTemplates.filter(t=>!t.retired&&t.sends>=1).sort((a,b)=>(b.reply_rate||0)-(a.reply_rate||0)).slice(0,5);
+
+    return `
+<div class="section-header mb-20">
+  <div>
+    <div class="section-title">Learning Center</div>
+    <div class="section-sub">Self-learning engine — pattern recognition, weight updates, template evolution</div>
+  </div>
+  <div class="flex gap-8">
+    <button class="btn btn-primary" onclick="LearningPage.runAnalysis()" id="learn-btn">🧠 Run Weekly Analysis</button>
+  </div>
+</div>
+
+${latestAnalysis ? `
+<!-- LATEST ANALYSIS -->
+<div class="card mb-20">
+  <div class="card-header">
+    <div class="card-title" style="margin:0">Latest Analysis — ${formatTime(latestAnalysis.timestamp)}</div>
+    <span class="text-muted text-sm">${latestAnalysis.leads_analyzed||0} leads analyzed · via ${escHtml(latestAnalysis.llm_used||'claude')}</span>
+  </div>
+
+  ${latestAnalysis.summary ? `<div class="alert alert-info mb-16">${escHtml(latestAnalysis.summary)}</div>` : ''}
+
+  <div class="grid-2 mb-20">
+    <div>
+      <div class="form-label">Top Sale Patterns</div>
+      ${(latestAnalysis.top_sale_patterns||[]).map((p,i)=>`<div style="display:flex;gap:8px;margin-bottom:6px"><span style="color:var(--green);font-weight:700">${i+1}.</span><div style="font-size:13px;color:var(--text-secondary)">${escHtml(p)}</div></div>`).join('')}
+    </div>
+    <div>
+      <div class="form-label">Top Ghost Patterns</div>
+      ${(latestAnalysis.top_ghost_patterns||[]).map((p,i)=>`<div style="display:flex;gap:8px;margin-bottom:6px"><span style="color:var(--red);font-weight:700">${i+1}.</span><div style="font-size:13px;color:var(--text-secondary)">${escHtml(p)}</div></div>`).join('')}
+    </div>
+  </div>
+
+  <div class="grid-2 mb-20">
+    <div>
+      <div class="form-label">Best Converting Persona</div>
+      <div style="font-size:13px;color:var(--text-secondary);padding:10px;background:var(--bg-primary);border-radius:6px">${escHtml(latestAnalysis.best_converting_persona||'—')}</div>
+    </div>
+    <div>
+      <div class="form-label">A/B Test Hypothesis</div>
+      <div style="font-size:13px;color:var(--text-secondary);padding:10px;background:var(--bg-primary);border-radius:6px">${escHtml(latestAnalysis.ab_test_hypothesis||'—')}</div>
+    </div>
+  </div>
+
+  <div class="form-label">New Subject Line Formulas</div>
+  <div class="flex gap-8 mb-16" style="flex-wrap:wrap">
+    ${(latestAnalysis.new_subject_formulas||[]).map(f=>`<code style="font-size:12px">${escHtml(f)}</code>`).join('')}
+  </div>
+
+  <div class="form-label">Score Improvement Suggestions</div>
+  ${(latestAnalysis.score_weight_improvements||[]).map((s,i)=>`<div style="display:flex;gap:8px;margin-bottom:6px"><span style="color:var(--accent);font-weight:700">${i+1}.</span><div style="font-size:13px;color:var(--text-secondary)">${escHtml(s)}</div></div>`).join('')}
+</div>` : `
+<div class="card mb-20">
+  <div class="empty-state" style="padding:40px">
+    <div class="empty-state-icon">🧠</div>
+    <div class="empty-state-title">No Analysis Yet</div>
+    <div class="empty-state-sub">Run the weekly analysis to generate pattern recognition insights, update scoring weights, and evolve email templates.</div>
+    <button class="btn btn-primary mt-16" onclick="LearningPage.runAnalysis()">Run First Analysis</button>
+  </div>
+</div>`}
+
+<!-- CURRENT SCORING WEIGHTS -->
+<div class="card mb-20">
+  <div class="card-header">
+    <div class="card-title" style="margin:0">Current Scoring Weights</div>
+    <button class="btn btn-secondary btn-sm" onclick="LearningPage.resetWeights()">Reset to Default</button>
+  </div>
+  <div class="grid-3">
+    ${Object.entries(settings.scoringWeights||DEFAULT_SETTINGS.scoringWeights).map(([k,v]) => `
+    <div style="padding:12px;background:var(--bg-primary);border-radius:8px;border:1px solid var(--border)">
+      <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px">${k.replace(/_/g,' ')}</div>
+      <div style="font-size:20px;font-weight:800;color:var(--accent)">${v}</div>
+      <div class="progress-bar-wrap mt-8">
+        <div class="progress-bar-fill" style="width:${Math.min(100,v*5)}%;background:var(--accent)"></div>
+      </div>
+    </div>`).join('')}
+  </div>
+</div>
+
+<!-- TOP PERFORMING TEMPLATES -->
+<div class="card mb-20">
+  <div class="card-header">
+    <div class="card-title" style="margin:0">Top Performing Templates</div>
+    <span class="text-muted text-sm">By reply rate (min 1 send)</span>
+  </div>
+  ${topTemplates.length === 0 ? `<div style="padding:20px;text-align:center;color:var(--text-muted)">No template performance data yet.</div>` :
+  `<div class="table-wrap">
+    <table>
+      <thead><tr><th>Subject</th><th>Tier</th><th>Tone</th><th>Sends</th><th>Replies</th><th>Reply Rate</th><th>Conv. Rate</th></tr></thead>
+      <tbody>
+        ${topTemplates.map(t=>`
+        <tr>
+          <td style="max-width:220px"><div class="truncate">${escHtml(t.subject||'—')}</div></td>
+          <td><span class="tier-badge ${tierClass(t.domain_tier)}">${t.domain_tier}</span></td>
+          <td><span style="font-size:11px;text-transform:capitalize">${escHtml(t.tone||'—')}</span></td>
+          <td>${t.sends||0}</td>
+          <td>${t.replies||0}</td>
+          <td style="color:${(t.reply_rate||0)>=0.15?'var(--green)':(t.reply_rate||0)>=0.05?'var(--yellow)':'var(--red)'}">
+            ${((t.reply_rate||0)*100).toFixed(1)}%
+          </td>
+          <td>${((t.conversion_rate||0)*100).toFixed(1)}%</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`}
+</div>
+
+<!-- WEIGHT UPDATE HISTORY -->
+${learningRecords.length > 0 ? `
+<div class="card mb-20">
+  <div class="card-title">Weight Update History</div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Date</th><th>Leads Analyzed</th><th>LLM</th><th>Updated Weights</th><th>Summary</th></tr></thead>
+      <tbody>
+        ${learningRecords.slice(0,10).map(r=>`
+        <tr>
+          <td>${formatDate(r.timestamp)}</td>
+          <td>${r.leads_analyzed||0}</td>
+          <td style="text-transform:capitalize">${escHtml(r.llm_used||'—')}</td>
+          <td style="font-size:11px;color:var(--text-muted)">
+            ${r.updated_weights ? Object.entries(r.updated_weights).map(([k,v])=>`${k.replace(/_/g,' ')}:${v}`).join(', ') : '—'}
+          </td>
+          <td style="font-size:12px;color:var(--text-secondary);max-width:200px">${escHtml((r.summary||'').substring(0,100))}${(r.summary||'').length>100?'…':''}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>
+</div>` : ''}`;
+  },
+
+  async runAnalysis() {
+    const btn = document.getElementById('learn-btn');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Analyzing…'; }
+    try {
+      const result = await LearningEngine.runWeeklyAnalysis();
+      Toast.show('Learning analysis complete. Weights updated.', 'success');
+      await App.renderPage('learning');
+    } catch (err) {
+      Toast.show('Analysis failed: ' + err.message, 'error');
+      if (btn) { btn.disabled = false; btn.textContent = '🧠 Run Weekly Analysis'; }
+    }
+  },
+
+  async resetWeights() {
+    Modal.confirm('Reset Scoring Weights', 'Reset all scoring weights to default values?', async () => {
+      await DB.setSetting('scoringWeights', DEFAULT_SETTINGS.scoringWeights);
+      Toast.show('Scoring weights reset to defaults.', 'info');
+      await App.renderPage('learning');
+    });
+  }
+};
+
+// ---- M7: SETTINGS PAGE ----
+
+const SettingsPage = {
+  async render(tab) {
+    const settings = await DB.getSettings();
+    const notifications = (await DB.getAll('notifications')).sort((a,b)=>b.timestamp-a.timestamp);
+    const unread = notifications.filter(n=>!n.read);
+    const activeTab = tab || 'general';
+
+    return `
+<div class="section-header mb-20">
+  <div>
+    <div class="section-title">Settings</div>
+    <div class="section-sub">System configuration, LLM keys, scoring overrides</div>
+  </div>
+</div>
+
+<div class="tabs" id="settings-tabs">
+  <button class="tab-btn ${activeTab==='general'?'active':''}" onclick="switchTab('settings-tabs','settings-tab-',0)">General</button>
+  <button class="tab-btn ${activeTab==='llm'?'active':''}" onclick="switchTab('settings-tabs','settings-tab-',1)">LLM Config</button>
+  <button class="tab-btn ${activeTab==='pricing'?'active':''}" onclick="switchTab('settings-tabs','settings-tab-',2)">Pricing</button>
+  <button class="tab-btn ${activeTab==='scoring'?'active':''}" onclick="switchTab('settings-tabs','settings-tab-',3)">Scoring Weights</button>
+  <button class="tab-btn ${activeTab==='notifications'?'active':''}" onclick="switchTab('settings-tabs','settings-tab-',4)">Notifications ${unread.length>0?`<span style="color:var(--red)">(${unread.length})</span>`:''}</button>
+  <button class="tab-btn" onclick="switchTab('settings-tabs','settings-tab-',5)">Danger Zone</button>
+</div>
+
+<!-- GENERAL -->
+<div class="tab-content ${activeTab==='general'?'active':''}" id="settings-tab-0">
+  <div class="card">
+    <div class="card-title">General Settings</div>
+    <div class="form-group">
+      <label class="form-label">Owner Notification Email</label>
+      <input class="form-input" id="s-owner-email" value="${escHtml(settings.ownerEmail||'')}" placeholder="your@email.com">
+      <div class="text-muted text-xs mt-8">Receives alerts for new leads, replies, sales, and system events via mailto links.</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Template Reply Rate Threshold (retire below this)</label>
+      <input class="form-input" id="s-retire-thresh" type="number" min="0" max="1" step="0.01" value="${settings.templateRetireThreshold||0.03}">
+      <div class="text-muted text-xs mt-8">Templates with reply rate below this after ${settings.templateMinSends||20} sends will be automatically retired.</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Minimum Sends Before Retirement Eligible</label>
+      <input class="form-input" id="s-min-sends" type="number" min="5" value="${settings.templateMinSends||20}">
+    </div>
+    <button class="btn btn-primary mt-12" onclick="SettingsPage.saveGeneral()">Save General Settings</button>
+  </div>
+
+  <div class="card mt-16">
+    <div class="card-title">Daily Schedule</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Time</th><th>Activity</th></tr></thead>
+        <tbody>
+          ${DAILY_SCHEDULE.map(s=>`<tr><td style="font-family:monospace;color:var(--accent)">${String(s.hour).padStart(2,'0')}:00</td><td>${escHtml(s.label)}</td></tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- LLM CONFIG -->
+<div class="tab-content ${activeTab==='llm'?'active':''}" id="settings-tab-1">
+  <div class="card">
+    <div class="card-title">LLM Configuration</div>
+    <div class="alert alert-info mb-16">Claude (Anthropic) is the primary LLM and works automatically inside claude.ai. Other LLMs require API keys for fallback operation.</div>
+
+    <div style="margin-bottom:20px">
+      <div style="display:flex;align-items:center;gap:12px;padding:12px;background:var(--bg-primary);border-radius:8px;border:1px solid var(--border)">
+        <div class="dot primary"></div>
+        <div style="flex:1">
+          <div style="font-weight:700">Claude (Anthropic) — PRIMARY</div>
+          <div class="text-muted text-xs">Automatic via claude.ai · No API key required</div>
+        </div>
+        <span class="status-badge status-active">Active</span>
+      </div>
+    </div>
+
+    ${[
+      { key: 'gemini', label: 'Gemini (Google)', placeholder: 'AIza…', docs: 'aistudio.google.com' },
+      { key: 'deepseek', label: 'DeepSeek', placeholder: 'sk-…', docs: 'platform.deepseek.com' },
+      { key: 'chatgpt', label: 'ChatGPT (OpenAI)', placeholder: 'sk-…', docs: 'platform.openai.com' },
+      { key: 'grok', label: 'Grok (xAI)', placeholder: 'xai-…', docs: 'console.x.ai' }
+    ].map((m,i) => `
+    <div class="form-group">
+      <label class="form-label">${m.label} API Key (Fallback ${i+1})</label>
+      <input class="form-input" id="s-key-${m.key}" type="password" value="${escHtml(settings.apiKeys?.[m.key]||'')}" placeholder="${m.placeholder}">
+      <div class="text-muted text-xs mt-8">Get key at <a href="https://${m.docs}" target="_blank" style="color:var(--accent)">${m.docs}</a> · Leave blank to skip this model</div>
+    </div>`).join('')}
+
+    <button class="btn btn-primary mt-12" onclick="SettingsPage.saveLLM()">Save LLM Settings</button>
+  </div>
+
+  <div class="card mt-16">
+    <div class="card-title">LLM Status</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Model</th><th>Status</th><th>Calls This Hour</th><th>Errors</th><th>Actions</th></tr></thead>
+        <tbody>
+          ${LLM_MODELS.map(m => {
+            const t = LLMManager.tracker[m]||{};
+            const isActive = LLMManager.getActiveModel()===m;
+            return `<tr>
+              <td style="font-weight:700;text-transform:capitalize">${m}</td>
+              <td>
+                ${t.exhausted ? '<span class="status-badge status-dead">Exhausted</span>' : isActive ? '<span class="status-badge status-active">Primary</span>' : '<span class="status-badge status-passive">Ready</span>'}
+              </td>
+              <td>${t.callsThisHour||0}</td>
+              <td style="color:${(t.errors||0)>0?'var(--red)':'var(--text-muted)'}">${t.errors||0}</td>
+              <td>${t.exhausted ? `<button class="btn btn-secondary btn-xs" onclick="SettingsPage.resetModel('${m}')">Reset</button>` : '—'}</td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- PRICING -->
+<div class="tab-content ${activeTab==='pricing'?'active':''}" id="settings-tab-2">
+  <div class="card">
+    <div class="card-title">Default Pricing by Tier</div>
+    <div class="alert alert-info mb-16">These defaults are used when adding new domains. You can override per-domain in the Domain Manager.</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Tier</th><th>Default Ask ($)</th><th>Default Floor ($)</th></tr></thead>
+        <tbody>
+          ${TIER_ORDER.map(t=>`
+          <tr>
+            <td><span class="tier-badge ${tierClass(t)}">${t}</span></td>
+            <td><input class="form-input" id="s-ask-${t.replace('+','p')}" type="number" value="${settings.askPrices?.[t]||0}" style="max-width:140px"></td>
+            <td><input class="form-input" id="s-floor-${t.replace('+','p')}" type="number" value="${settings.floorPrices?.[t]||0}" style="max-width:140px"></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+    <button class="btn btn-primary mt-16" onclick="SettingsPage.savePricing()">Save Pricing</button>
+  </div>
+</div>
+
+<!-- SCORING WEIGHTS -->
+<div class="tab-content ${activeTab==='scoring'?'active':''}" id="settings-tab-3">
+  <div class="card">
+    <div class="card-title">Lead Scoring Dimension Weights</div>
+    <div class="alert alert-info mb-16">Higher weight = more influence on lead score. Run the learning analysis to auto-update weights based on real performance data.</div>
+    <div class="grid-2">
+      ${Object.entries(settings.scoringWeights||DEFAULT_SETTINGS.scoringWeights).map(([k,v])=>`
+      <div class="form-group">
+        <label class="form-label">${k.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}</label>
+        <input class="form-input" id="s-weight-${k}" type="number" min="1" max="20" value="${v}">
+      </div>`).join('')}
+    </div>
+    <div class="flex gap-8 mt-12">
+      <button class="btn btn-primary" onclick="SettingsPage.saveWeights()">Save Weights</button>
+      <button class="btn btn-secondary" onclick="SettingsPage.resetWeights()">Reset to Default</button>
+    </div>
+  </div>
+</div>
+
+<!-- NOTIFICATIONS -->
+<div class="tab-content ${activeTab==='notifications'?'active':''}" id="settings-tab-4">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title" style="margin:0">Notification Center ${unread.length>0?`<span style="color:var(--red)">(${unread.length} unread)</span>`:''}</div>
+      <button class="btn btn-secondary btn-sm" onclick="SettingsPage.markAllRead()">Mark All Read</button>
+    </div>
+    ${notifications.length === 0 ? `<div style="padding:20px;text-align:center;color:var(--text-muted)">No notifications yet.</div>` :
+    notifications.slice(0,40).map(n=>`
+    <div style="display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--border);${!n.read?'background:rgba(108,99,255,0.05);margin:-0px -4px;padding-left:12px;padding-right:12px;border-radius:6px;margin-bottom:4px':''}">
+      <div class="activity-dot" style="background:${!n.read?'var(--accent)':'var(--text-muted)'};margin-top:5px;flex-shrink:0"></div>
+      <div style="flex:1">
+        <div style="font-size:13px;font-weight:${n.read?'400':'700'}">${escHtml(n.event)}</div>
+        <div style="font-size:12px;color:var(--text-secondary)">${escHtml(n.domain||'')}${n.detail?' · '+escHtml(n.detail):''}</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:2px">${timeAgo(n.timestamp)}${n.actionRequired?' · <span style="color:var(--yellow)">Action Required</span>':''}</div>
+      </div>
+      ${!n.read?`<button class="btn btn-secondary btn-xs" onclick="SettingsPage.markRead(${n.id})">Read</button>`:''}
+    </div>`).join('')}
+  </div>
+</div>
+
+<!-- DANGER ZONE -->
+<div class="tab-content" id="settings-tab-5">
+  <div class="card" style="border-color:var(--red-dim)">
+    <div class="card-title" style="color:var(--red)">Danger Zone</div>
+    <div class="alert alert-danger mb-16">These actions are permanent and cannot be undone.</div>
+    <div class="flex gap-12" style="flex-wrap:wrap">
+      <button class="btn btn-danger" onclick="SettingsPage.clearAllLeads()">🗑 Delete All Leads</button>
+      <button class="btn btn-danger" onclick="SettingsPage.clearAllDomains()">🗑 Delete All Domains</button>
+      <button class="btn btn-danger" onclick="SettingsPage.clearAllData()">💣 Wipe All DOIS Data</button>
+      <button class="btn btn-secondary" onclick="ExportEngine.exportAll()">⬇ Export Before Wiping</button>
+    </div>
+  </div>
+</div>`;
+  },
+
+  async saveGeneral() {
+    const settings = await DB.getSettings();
+    settings.ownerEmail = document.getElementById('s-owner-email').value.trim();
+    settings.templateRetireThreshold = parseFloat(document.getElementById('s-retire-thresh').value)||0.03;
+    settings.templateMinSends = parseInt(document.getElementById('s-min-sends').value)||20;
+    await DB.setSetting('ownerEmail', settings.ownerEmail);
+    await DB.setSetting('templateRetireThreshold', settings.templateRetireThreshold);
+    await DB.setSetting('templateMinSends', settings.templateMinSends);
+    Toast.show('General settings saved.', 'success');
+  },
+
+  async saveLLM() {
+    const keys = {};
+    for (const m of ['gemini','deepseek','chatgpt','grok']) {
+      const val = document.getElementById(`s-key-${m}`)?.value?.trim() || '';
+      keys[m] = val;
+    }
+    await DB.setSetting('apiKeys', keys);
+    Toast.show('LLM API keys saved.', 'success');
+  },
+
+  async savePricing() {
+    const askPrices = {};
+    const floorPrices = {};
+    for (const t of TIER_ORDER) {
+      const key = t.replace('+','p');
+      askPrices[t] = parseFloat(document.getElementById(`s-ask-${key}`)?.value)||0;
+      floorPrices[t] = parseFloat(document.getElementById(`s-floor-${key}`)?.value)||0;
+    }
+    await DB.setSetting('askPrices', askPrices);
+    await DB.setSetting('floorPrices', floorPrices);
+    Toast.show('Pricing defaults saved.', 'success');
+  },
+
+  async saveWeights() {
+    const weights = {};
+    for (const k of Object.keys(DEFAULT_SETTINGS.scoringWeights)) {
+      weights[k] = parseInt(document.getElementById(`s-weight-${k}`)?.value)||10;
+    }
+    await DB.setSetting('scoringWeights', weights);
+    Toast.show('Scoring weights saved.', 'success');
+  },
+
+  async resetWeights() {
+    await DB.setSetting('scoringWeights', DEFAULT_SETTINGS.scoringWeights);
+    Toast.show('Weights reset to defaults.', 'info');
+    await App.renderPage('settings');
+  },
+
+  async resetModel(model) {
+    LLMManager.tracker[model].exhausted = false;
+    LLMManager.tracker[model].callsThisHour = 0;
+    LLMManager.tracker[model].errors = 0;
+    LLMManager.tracker[model].lastReset = Date.now();
+    await DB.put('modelTracker', LLMManager.tracker[model]);
+    LLMManager.renderStatus();
+    Toast.show(`${model} reset and ready.`, 'success');
+    await App.renderPage('settings','llm');
+  },
+
+  async markRead(notifId) {
+    const n = await DB.get('notifications', notifId);
+    if (n) { n.read = true; await DB.put('notifications', n); }
+    await App.renderPage('settings','notifications');
+    App.updateNotificationBadge();
+  },
+
+  async markAllRead() {
+    const all = await DB.getAll('notifications');
+    for (const n of all.filter(n=>!n.read)) { n.read = true; await DB.put('notifications', n); }
+    Toast.show('All notifications marked as read.', 'info');
+    await App.renderPage('settings','notifications');
+    App.updateNotificationBadge();
+  },
+
+  clearAllLeads() {
+    Modal.confirm('Delete All Leads', 'This will permanently delete ALL leads from the database. This cannot be undone.', async () => {
+      const leads = await DB.getAll('leads');
+      for (const l of leads) await DB.delete('leads', l.lead_id);
+      Toast.show(`${leads.length} leads deleted.`, 'warning');
+      App.updateBadges();
+    }, true);
+  },
+
+  clearAllDomains() {
+    Modal.confirm('Delete All Domains', 'This will permanently delete ALL domains. Leads will remain but lose their domain references.', async () => {
+      const domains = await DB.getAll('domains');
+      for (const d of domains) await DB.delete('domains', d.id);
+      Toast.show(`${domains.length} domains deleted.`, 'warning');
+      App.updateBadges();
+    }, true);
+  },
+
+  clearAllData() {
+    Modal.confirm('WIPE ALL DOIS DATA', 'This will permanently delete ALL leads, domains, templates, learning data, and notifications. Export first!', async () => {
+      for (const store of Object.values(DB.STORES)) {
+        const all = await DB.getAll(store);
+        for (const item of all) {
+          const key = item.lead_id || item.id || item.template_id || item.model || item.key;
+          if (key !== undefined) await DB.delete(store, key);
+        }
+      }
+      await LLMManager.init();
+      Toast.show('All DOIS data wiped.', 'warning');
+      await App.renderPage('dashboard');
+      App.updateBadges();
+    }, true);
+  }
+};
+
+// ============================================================
+// SECTION N — TAB SWITCHER UTILITY
+// ============================================================
+
+function switchTab(tabGroupId, tabContentPrefix, index) {
+  const group = document.getElementById(tabGroupId);
+  if (!group) return;
+  group.querySelectorAll('.tab-btn').forEach((btn, i) => {
+    btn.classList.toggle('active', i === index);
+  });
+  let el = document.getElementById(tabContentPrefix + index);
+  let i = 0;
+  while (!el && i < 20) { el = document.getElementById(tabContentPrefix + i); i++; }
+  const parent = el?.parentElement;
+  if (parent) {
+    parent.querySelectorAll('.tab-content').forEach(tc => tc.classList.remove('active'));
+    document.getElementById(tabContentPrefix + index)?.classList.add('active');
+  }
+}
+
+// ============================================================
+// SECTION O — APPLICATION CORE (ROUTER + INIT)
+// ============================================================
+
+const PAGE_CONFIG = {
+  dashboard: { title: 'Dashboard',       sub: 'Domain Outbound Intelligence System' },
+  domains:   { title: 'Domain Manager',  sub: 'Evaluate, score, and manage domain pipelines' },
+  leads:     { title: 'Lead Pipeline',   sub: 'Source, enrich, and qualify buyers' },
+  outreach:  { title: 'Outreach Center', sub: 'Email queue, follow-ups, manual intervention' },
+  analytics: { title: 'Analytics',       sub: 'Performance, charts, and conversion data' },
+  learning:  { title: 'Learning Center', sub: 'Self-learning engine and weight updates' },
+  settings:  { title: 'Settings',        sub: 'Configuration, LLM keys, and system controls' }
+};
+
+const App = {
+  currentPage: 'dashboard',
+  currentTab: null,
+  isRendering: false,
+
+  async init() {
+    await DB.init();
+    await LLMManager.init();
+
+    document.querySelectorAll('.nav-item[data-page]').forEach(btn => {
+      btn.addEventListener('click', () => this.navigate(btn.dataset.page));
+    });
+
+    document.getElementById('btn-activate').addEventListener('click', () => DomainsPage.showAddModal());
+    document.getElementById('btn-export-all').addEventListener('click', () => ExportEngine.exportAll());
+    document.getElementById('btn-notifications').addEventListener('click', () => this.navigate('settings','notifications'));
+
+    await this.renderPage('dashboard');
+    await this.updateBadges();
+    await this.updateNotificationBadge();
+    this.startBadgeRefresh();
+  },
+
+  navigate(page, tab) {
+    this.currentTab = tab || null;
+    this.renderPage(page);
+  },
+
+  async renderPage(page, tab) {
+    if (this.isRendering) return;
+    this.isRendering = true;
+
+    this.currentPage = page;
+    const cfg = PAGE_CONFIG[page] || PAGE_CONFIG.dashboard;
+
+    document.getElementById('header-title').textContent = cfg.title;
+    document.getElementById('header-subtitle').textContent = cfg.sub;
+
+    document.querySelectorAll('.nav-item[data-page]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.page === page);
+    });
+
+    const content = document.getElementById('content');
+    content.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:200px"><div class="spinner"></div></div>';
+
+    if (page === 'analytics') AnalyticsPage.destroyCharts();
+
+    try {
+      let html = '';
+      const t = tab || this.currentTab;
+
+      switch (page) {
+        case 'dashboard': html = await DashboardPage.render(); break;
+        case 'domains':   html = await DomainsPage.render(); break;
+        case 'leads':     html = await LeadsPage.render(); break;
+        case 'outreach':  html = await OutreachPage.render(); break;
+        case 'analytics': html = await AnalyticsPage.render(); break;
+        case 'learning':  html = await LearningPage.render(); break;
+        case 'settings':  html = await SettingsPage.render(t); break;
+        default:          html = await DashboardPage.render();
+      }
+
+      content.innerHTML = html;
+
+      if (page === 'analytics') {
+        setTimeout(() => AnalyticsPage.refreshCharts(), 100);
+      }
+    } catch (err) {
+      content.innerHTML = `
+      <div class="alert alert-danger">
+        <div><strong>Page render error:</strong> ${escHtml(err.message)}</div>
+        <div style="margin-top:8px"><button class="btn btn-secondary btn-sm" onclick="App.renderPage('${page}')">Retry</button></div>
+      </div>`;
+      console.error('Page render error:', err);
+    }
+
+    this.isRendering = false;
+  },
+
+  async updateBadges() {
+    try {
+      const allLeads = await DB.getAll('leads');
+      const highLeads = allLeads.filter(l => l.priority === 'HIGH' && l.outreach_status === 'not_contacted');
+      const followUpDue = allLeads.filter(l => {
+        if (l.outreach_status !== 'emailed' || !l.email_sent_at) return false;
+        const d = (Date.now() - l.email_sent_at) / 86400000;
+        const nd = l.follow_up_count === 0 ? 3 : l.follow_up_count === 1 ? 7 : l.follow_up_count === 2 ? 14 : 999;
+        return d >= nd;
+      });
+      const replied = allLeads.filter(l => l.manual_intervention && l.outreach_status === 'replied');
+
+      const lBadge = document.getElementById('badge-leads');
+      if (lBadge) {
+        const count = highLeads.length;
+        lBadge.style.display = count > 0 ? 'inline-flex' : 'none';
+        lBadge.textContent = count;
+      }
+
+      const oBadge = document.getElementById('badge-outreach');
+      if (oBadge) {
+        const count = followUpDue.length + replied.length;
+        oBadge.style.display = count > 0 ? 'inline-flex' : 'none';
+        oBadge.textContent = count;
+      }
+    } catch {}
+  },
+
+  async updateNotificationBadge() {
+    try {
+      const notifications = await DB.getAll('notifications');
+      const unread = notifications.filter(n => !n.read).length;
+      const badge = document.getElementById('notification-count');
+      if (badge) {
+        badge.classList.toggle('hidden', unread === 0);
+        badge.textContent = unread > 9 ? '9+' : unread;
+      }
+    } catch {}
+  },
+
+  startBadgeRefresh() {
+    setInterval(() => {
+      this.updateBadges();
+      this.updateNotificationBadge();
+      LLMManager.renderStatus();
+    }, 30000);
+  }
+};
+
+// ============================================================
+// SECTION P — BOOT
+// ============================================================
+
+document.addEventListener('DOMContentLoaded', () => {
+  App.init().catch(err => {
+    document.getElementById('content').innerHTML = `
+    <div class="alert alert-danger" style="margin:40px">
+      <strong>DOIS Failed to Initialize:</strong> ${escHtml(err.message)}<br>
+      <small>Check browser console for details. Ensure IndexedDB is available (not in private/incognito mode on some browsers).</small>
+    </div>`;
+    console.error('DOIS init error:', err);
+  });
+});
+</script>
+</body>
+</html>
