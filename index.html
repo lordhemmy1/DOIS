@@ -2397,3 +2397,1323 @@ const Modal = {
   }
 };
 </script>
+<script>
+// ============================================================
+// SECTION M — PAGE RENDERERS
+// ============================================================
+
+// ---- M1: DASHBOARD PAGE ----
+
+const DashboardPage = {
+  async render() {
+    const allDomains = await DB.getAll('domains');
+    const allLeads = await DB.getAll('leads');
+    const allActivity = await DB.getAll('activity');
+    const notifications = await DB.getAll('notifications');
+
+    const activeDomains = allDomains.filter(d => d.status === 'active');
+    const soldDomains = allDomains.filter(d => d.status === 'sold');
+    const totalRevenue = soldDomains.reduce((a, d) => a + (d.sale_price || 0), 0);
+    const highLeads = allLeads.filter(l => l.priority === 'HIGH');
+    const replied = allLeads.filter(l => l.outreach_status === 'replied' || l.outreach_status === 'negotiating');
+    const emailed = allLeads.filter(l => l.email_sent_at);
+    const unreadNotifications = notifications.filter(n => !n.read);
+
+    const recentActivity = [...allActivity].sort((a,b) => b.timestamp - a.timestamp).slice(0,12);
+
+    const tierCounts = {};
+    TIER_ORDER.forEach(t => { tierCounts[t] = allDomains.filter(d => d.score_card?.final_tier === t).length; });
+
+    const now = new Date();
+    const currentHour = now.getHours();
+    const currentSchedule = DAILY_SCHEDULE.reduce((prev, curr) => curr.hour <= currentHour ? curr : prev, DAILY_SCHEDULE[0]);
+    const nextSchedule = DAILY_SCHEDULE.find(s => s.hour > currentHour) || DAILY_SCHEDULE[0];
+
+    const activeModel = LLMManager.getActiveModel() || 'None';
+    const allExhausted = LLMManager.allExhausted();
+
+    return `
+<div class="section-header mb-20">
+  <div>
+    <div class="section-title">Dashboard</div>
+    <div class="section-sub">Real-time domain sales intelligence overview</div>
+  </div>
+  <div class="flex gap-8">
+    <button class="btn btn-secondary btn-sm" onclick="DashboardPage.refresh()">↻ Refresh</button>
+    <button class="btn btn-primary btn-sm" onclick="App.navigate('domains')">+ Add Domain</button>
+  </div>
+</div>
+
+${allExhausted ? `<div class="alert alert-warning">⚠ All LLMs are currently exhausted. The system is in monitoring mode. Automatic resume in progress — check LLM status in the sidebar.</div>` : ''}
+
+${unreadNotifications.length > 0 ? `<div class="alert alert-info">🔔 You have ${unreadNotifications.length} unread alert${unreadNotifications.length > 1 ? 's' : ''}. <button class="btn btn-sm" style="margin-left:8px;background:var(--blue-dim);color:var(--blue)" onclick="App.navigate('settings','notifications')">View All</button></div>` : ''}
+
+<!-- KPI CARDS -->
+<div class="kpi-grid">
+  <div class="kpi-card accent">
+    <div class="kpi-label">Active Domains</div>
+    <div class="kpi-value">${activeDomains.length}<span style="font-size:14px;color:var(--text-muted)">/${MAX_DOMAINS}</span></div>
+    <div class="kpi-sub">${soldDomains.length} sold all-time</div>
+  </div>
+  <div class="kpi-card green">
+    <div class="kpi-label">Total Revenue</div>
+    <div class="kpi-value">${formatMoney(totalRevenue)}</div>
+    <div class="kpi-sub">From ${soldDomains.length} domain${soldDomains.length !== 1 ? 's' : ''}</div>
+  </div>
+  <div class="kpi-card red">
+    <div class="kpi-label">HIGH Priority Leads</div>
+    <div class="kpi-value">${highLeads.length}</div>
+    <div class="kpi-sub">${allLeads.length} total leads</div>
+  </div>
+  <div class="kpi-card yellow">
+    <div class="kpi-label">Emails Sent</div>
+    <div class="kpi-value">${emailed.length}</div>
+    <div class="kpi-sub">${replied.length} replies received</div>
+  </div>
+  <div class="kpi-card purple">
+    <div class="kpi-label">Reply Rate</div>
+    <div class="kpi-value">${emailed.length > 0 ? ((replied.length / emailed.length) * 100).toFixed(1) : '0'}%</div>
+    <div class="kpi-sub">${replied.length} of ${emailed.length} emails</div>
+  </div>
+  <div class="kpi-card blue">
+    <div class="kpi-label">In Negotiation</div>
+    <div class="kpi-value">${allLeads.filter(l => l.outreach_status === 'negotiating').length}</div>
+    <div class="kpi-sub">Active deal threads</div>
+  </div>
+  <div class="kpi-card cyan">
+    <div class="kpi-label">Active LLM</div>
+    <div class="kpi-value" style="font-size:18px;text-transform:capitalize">${activeModel}</div>
+    <div class="kpi-sub">${allExhausted ? 'All exhausted' : 'Processing requests'}</div>
+  </div>
+  <div class="kpi-card orange">
+    <div class="kpi-label">Current Mode</div>
+    <div class="kpi-value" style="font-size:14px;line-height:1.3">${currentSchedule.label}</div>
+    <div class="kpi-sub">Next: ${nextSchedule.label} at ${nextSchedule.hour}:00</div>
+  </div>
+</div>
+
+<!-- DOMAIN PIPELINE SUMMARY + TIER BREAKDOWN -->
+<div class="grid-2 mb-20" style="gap:16px">
+  <div class="card">
+    <div class="card-title">Pipeline by Tier</div>
+    ${TIER_ORDER.map(t => {
+      const count = tierCounts[t] || 0;
+      const leads = allLeads.filter(l => l.domain_tier === t).length;
+      const width = allDomains.length > 0 ? (count / allDomains.length * 100) : 0;
+      return `
+      <div style="margin-bottom:14px">
+        <div class="flex items-center justify-between mb-8">
+          <div class="flex items-center gap-8">
+            <span class="tier-badge ${tierClass(t)}">${t}</span>
+            <span style="font-size:13px;color:var(--text-secondary)">${count} domain${count!==1?'s':''}</span>
+          </div>
+          <span class="text-muted text-sm">${leads} lead${leads!==1?'s':''}</span>
+        </div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill" style="width:${width}%;background:${getTierColor(t)}"></div>
+        </div>
+      </div>`;
+    }).join('')}
+    ${allDomains.length === 0 ? '<div class="empty-state" style="padding:20px"><div class="empty-state-sub">No domains added yet</div></div>' : ''}
+  </div>
+
+  <div class="card">
+    <div class="card-title">Active Domain Status</div>
+    ${allDomains.length === 0 ? `
+      <div class="empty-state" style="padding:20px">
+        <div class="empty-state-icon">🌐</div>
+        <div class="empty-state-title">No domains yet</div>
+        <div class="empty-state-sub">Add your first domain to get started</div>
+        <button class="btn btn-primary btn-sm mt-12" onclick="App.navigate('domains')">+ Add Domain</button>
+      </div>` :
+      allDomains.slice(0, 5).map(d => {
+        const sc = d.score_card || {};
+        const dLeads = allLeads.filter(l => l.domain === d.domain);
+        const dHigh = dLeads.filter(l => l.priority === 'HIGH').length;
+        const dReplied = dLeads.filter(l => l.outreach_status === 'replied' || l.outreach_status === 'negotiating').length;
+        return `
+        <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)">
+          <div style="flex:1;min-width:0">
+            <div style="font-size:14px;font-weight:700;color:var(--text-primary)">${escHtml(d.domain)}</div>
+            <div style="font-size:11px;color:var(--text-muted)">${dLeads.length} leads · ${dHigh} HIGH · ${dReplied} replies</div>
+          </div>
+          <div class="flex gap-6 items-center">
+            <span class="tier-badge ${tierClass(sc.final_tier || 'C')}">${sc.final_tier || '?'}</span>
+            <span class="status-badge status-${d.status || 'active'}">${d.status || 'active'}</span>
+          </div>
+          <div style="font-size:12px;color:var(--text-secondary);text-align:right">
+            ${formatMoney(d.ask_price)}<br>
+            <span class="text-muted text-xs">ask</span>
+          </div>
+        </div>`;
+      }).join('')
+    }
+    ${allDomains.length > 5 ? `<div style="margin-top:10px;text-align:center"><button class="btn btn-secondary btn-sm" onclick="App.navigate('domains')">View all ${allDomains.length} domains</button></div>` : ''}
+  </div>
+</div>
+
+<!-- LEAD PRIORITY BREAKDOWN + ACTIVITY LOG -->
+<div class="grid-2 mb-20" style="gap:16px">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title" style="margin:0">Lead Priority Breakdown</div>
+      <button class="btn btn-secondary btn-xs" onclick="App.navigate('leads')">View All →</button>
+    </div>
+    ${['HIGH','MEDIUM','LOW','DISQUALIFY'].map(p => {
+      const pLeads = allLeads.filter(l => l.priority === p);
+      const contacted = pLeads.filter(l => l.outreach_status !== 'not_contacted').length;
+      return `
+      <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)">
+        <span class="priority-badge ${priorityClass(p)}">${p}</span>
+        <div style="flex:1">
+          <div class="progress-bar-wrap">
+            <div class="progress-bar-fill" style="width:${pLeads.length > 0 && allLeads.length > 0 ? (pLeads.length/allLeads.length*100) : 0}%;background:${p==='HIGH'?'var(--red)':p==='MEDIUM'?'var(--yellow)':p==='LOW'?'var(--blue)':'var(--text-muted)'}"></div>
+          </div>
+        </div>
+        <div style="text-align:right;min-width:80px">
+          <span style="font-size:14px;font-weight:700">${pLeads.length}</span>
+          <span class="text-muted text-sm"> (${contacted} contacted)</span>
+        </div>
+      </div>`;
+    }).join('')}
+    ${allLeads.length === 0 ? '<div class="empty-state" style="padding:20px"><div class="empty-state-sub">No leads yet. Add a domain and start sourcing.</div></div>' : ''}
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title" style="margin:0">Recent Activity</div>
+    </div>
+    <div style="max-height:280px;overflow-y:auto">
+      ${recentActivity.length === 0 ? `<div class="empty-state" style="padding:20px"><div class="empty-state-sub">No activity yet</div></div>` :
+        recentActivity.map(a => {
+          const colorMap = { lead_added: 'var(--green)', email_sent: 'var(--blue)', reply_received: 'var(--yellow)', domain_added: 'var(--accent)', system: 'var(--text-muted)', learning: 'var(--purple)', sold: 'var(--tier-sp)' };
+          return `
+          <div class="activity-item">
+            <div class="activity-dot" style="background:${colorMap[a.type] || 'var(--text-muted)'}"></div>
+            <div class="activity-content">
+              <div class="activity-text">${escHtml(a.message)}</div>
+              <div class="activity-meta">${a.domain ? escHtml(a.domain) + ' · ' : ''}${timeAgo(a.timestamp)}</div>
+            </div>
+          </div>`;
+        }).join('')}
+    </div>
+  </div>
+</div>
+
+<!-- QUICK ACTIONS -->
+<div class="card">
+  <div class="card-title">Quick Actions</div>
+  <div class="flex gap-12" style="flex-wrap:wrap">
+    <button class="btn btn-primary" onclick="DomainsPage.showAddModal()">+ Add Domain</button>
+    <button class="btn btn-secondary" onclick="LeadsPage.showAddModal()">+ Add Lead Manually</button>
+    <button class="btn btn-secondary" onclick="LearningPage.runAnalysis()">🧠 Run Learning Analysis</button>
+    <button class="btn btn-secondary" onclick="ExportEngine.exportAll()">⬇ Export All Data</button>
+    <button class="btn btn-secondary" onclick="App.navigate('outreach')">✉ Outreach Center</button>
+    <button class="btn btn-warning" onclick="DashboardPage.retireTemplates()">🗑 Retire Underperforming Templates</button>
+  </div>
+</div>`;
+  },
+
+  async refresh() {
+    await App.renderPage('dashboard');
+    Toast.show('Dashboard refreshed', 'info');
+  },
+
+  async retireTemplates() {
+    const settings = await DB.getSettings();
+    const count = await TemplateManager.retireUnderperformers(settings);
+    Toast.show(`${count} template${count !== 1 ? 's' : ''} retired.`, count > 0 ? 'warning' : 'info');
+  }
+};
+
+// ---- M2: DOMAINS PAGE ----
+
+const DomainsPage = {
+  async render() {
+    const allDomains = await DB.getAll('domains');
+    const allLeads = await DB.getAll('leads');
+
+    return `
+<div class="section-header mb-20">
+  <div>
+    <div class="section-title">Domain Manager</div>
+    <div class="section-sub">Up to ${MAX_DOMAINS} simultaneous domain pipelines</div>
+  </div>
+  <div class="flex gap-8">
+    <button class="btn btn-secondary btn-sm" onclick="ExportEngine.exportAll()">⬇ Export All</button>
+    <button class="btn btn-primary" onclick="DomainsPage.showAddModal()" ${allDomains.filter(d=>d.status!=='sold'&&d.status!=='archived').length >= MAX_DOMAINS ? 'disabled' : ''}>+ Add Domain</button>
+  </div>
+</div>
+
+${allDomains.length === 0 ? `
+<div class="card">
+  <div class="empty-state" style="padding:60px">
+    <div class="empty-state-icon">🌐</div>
+    <div class="empty-state-title">No Domains in Pipeline</div>
+    <div class="empty-state-sub">Add your first domain to run a full 12-phase evaluation and begin lead sourcing.</div>
+    <button class="btn btn-primary mt-16" onclick="DomainsPage.showAddModal()">+ Add Your First Domain</button>
+  </div>
+</div>` : `
+<div class="grid-auto">
+  ${allDomains.map(d => {
+    const sc = d.score_card || {};
+    const dLeads = allLeads.filter(l => l.domain === d.domain);
+    const highLeads = dLeads.filter(l => l.priority === 'HIGH').length;
+    const medLeads = dLeads.filter(l => l.priority === 'MEDIUM').length;
+    const replied = dLeads.filter(l => l.outreach_status === 'replied' || l.outreach_status === 'negotiating').length;
+    const emailed = dLeads.filter(l => l.email_sent_at).length;
+    const activeModel = LLMManager.getActiveModel() || '—';
+
+    return `
+    <div class="domain-card" id="domain-card-${d.id}">
+      <div class="domain-card-header">
+        <div>
+          <div class="domain-name">${escHtml(d.domain)}</div>
+          <div class="domain-badges mt-8">
+            <span class="tier-badge ${tierClass(sc.final_tier || 'C')}">${sc.final_tier || '?'}</span>
+            <span class="status-badge status-${d.status || 'active'}">${d.status || 'active'}</span>
+            ${sc.active_outreach ? '<span class="status-badge status-active">OUTREACH ON</span>' : '<span class="status-badge status-passive">PASSIVE</span>'}
+            ${sc.market_velocity ? `<span style="font-size:11px;color:${sc.market_velocity==='Hot'?'var(--red)':sc.market_velocity==='Warm'?'var(--yellow)':'var(--text-muted)'}">${sc.market_velocity === 'Hot' ? '🔥' : sc.market_velocity === 'Warm' ? '🌡' : '❄'} ${sc.market_velocity}</span>` : ''}
+          </div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:18px;font-weight:800;color:var(--green)">${formatMoney(d.ask_price)}</div>
+          <div class="text-muted text-xs">floor: ${formatMoney(d.floor_price)}</div>
+        </div>
+      </div>
+
+      ${sc.one_line_verdict ? `<div style="font-size:12px;color:var(--text-secondary);font-style:italic;margin-bottom:12px;padding:8px;background:var(--bg-primary);border-radius:6px">"${escHtml(sc.one_line_verdict)}"</div>` : ''}
+
+      <div class="domain-stats">
+        <div class="domain-stat">
+          <div class="domain-stat-val">${dLeads.length}</div>
+          <div class="domain-stat-label">Leads</div>
+        </div>
+        <div class="domain-stat">
+          <div class="domain-stat-val" style="color:var(--red)">${highLeads}</div>
+          <div class="domain-stat-label">HIGH</div>
+        </div>
+        <div class="domain-stat">
+          <div class="domain-stat-val" style="color:var(--green)">${replied}</div>
+          <div class="domain-stat-label">Replies</div>
+        </div>
+      </div>
+
+      ${sc.brand_adoption ? `
+      <div style="margin-bottom:12px">
+        <div class="flex items-center justify-between mb-8" style="font-size:11px;color:var(--text-muted)">
+          <span>Brand Adoption</span><span>${sc.brand_adoption.total}/10</span>
+        </div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill" style="width:${sc.brand_adoption.total*10}%;background:${sc.brand_adoption.total>=7?'var(--green)':sc.brand_adoption.total>=5?'var(--yellow)':'var(--red)'}"></div>
+        </div>
+        <div class="flex items-center justify-between mt-8" style="font-size:11px;color:var(--text-muted)">
+          <span>Lexical Velocity</span><span>${sc.lexical_velocity?.total || 0}/20</span>
+        </div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill" style="width:${(sc.lexical_velocity?.total||0)*5}%;background:${(sc.lexical_velocity?.total||0)>=13?'var(--green)':(sc.lexical_velocity?.total||0)>=9?'var(--yellow)':'var(--red)'}"></div>
+        </div>
+      </div>` : ''}
+
+      <div style="font-size:11px;color:var(--text-muted);margin-bottom:12px">
+        LLM: <span style="color:var(--text-secondary);text-transform:capitalize">${sc.llm_used || activeModel}</span> · 
+        Added: ${formatDate(d.created_at)} · 
+        Emails: ${emailed} sent, ${replied} replies
+      </div>
+
+      <div class="domain-actions">
+        ${d.status !== 'sold' && d.status !== 'archived' ? `
+        <button class="btn btn-secondary btn-sm" onclick="DomainsPage.viewScoreCard('${d.id}')">📋 Score Card</button>
+        <button class="btn btn-secondary btn-sm" onclick="DomainsPage.viewBooleans('${d.id}')">🔍 Search Strings</button>
+        <button class="btn btn-secondary btn-sm" onclick="LeadsPage.showAddModalForDomain('${d.id}')">+ Lead</button>
+        <button class="btn btn-secondary btn-sm" onclick="DomainsPage.showEditModal('${d.id}')">✎ Edit</button>
+        <button class="btn btn-success btn-sm" onclick="DomainsPage.markSold('${d.id}')">💰 Mark Sold</button>
+        ` : d.status === 'sold' ? `
+        <button class="btn btn-secondary btn-sm" onclick="DomainsPage.viewScoreCard('${d.id}')">📋 Score Card</button>
+        <span style="color:var(--purple);font-size:12px">Sold for ${formatMoney(d.sale_price)} to ${escHtml(d.buyer_company||'unknown')}</span>
+        ` : `
+        <button class="btn btn-secondary btn-sm" onclick="DomainsPage.viewScoreCard('${d.id}')">📋 Score Card</button>
+        `}
+        <button class="btn btn-secondary btn-sm" onclick="ExportEngine.exportDomain('${d.id}')">⬇</button>
+        <button class="btn btn-danger btn-sm" onclick="DomainsPage.deleteDomain('${d.id}')">✕</button>
+      </div>
+    </div>`;
+  }).join('')}
+</div>`}`;
+  },
+
+  showAddModal() {
+    const activeDomains = [];
+    const id = 'add-domain';
+    const html = `
+<div class="modal-header">
+  <div class="modal-title">Add Domain to Pipeline</div>
+  <button class="modal-close" onclick="Modal.close('${id}')">&times;</button>
+</div>
+<div class="modal-body">
+  <div class="alert alert-info">DOIS will run all 12 evaluation phases using the active LLM. This may take 15–30 seconds.</div>
+  <div class="form-group">
+    <label class="form-label">Domain Name *</label>
+    <input class="form-input" id="add-domain-input" placeholder="e.g. velocity.ai or stripe.com" autocomplete="off">
+  </div>
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">Asking Price ($)</label>
+      <input class="form-input" id="add-domain-ask" type="number" placeholder="e.g. 15000" min="0">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Floor Price ($)</label>
+      <input class="form-input" id="add-domain-floor" type="number" placeholder="e.g. 5000" min="0">
+    </div>
+  </div>
+  <div class="form-group">
+    <label class="form-label">Notes (optional)</label>
+    <textarea class="form-textarea" id="add-domain-notes" placeholder="Acquisition history, comparable sales, context..." style="min-height:70px"></textarea>
+  </div>
+  <div id="add-domain-status" style="display:none"></div>
+</div>
+<div class="modal-footer">
+  <button class="btn btn-secondary" onclick="Modal.close('${id}')">Cancel</button>
+  <button class="btn btn-primary" id="add-domain-submit">🔍 Evaluate Domain</button>
+</div>`;
+    Modal.open(id, html);
+
+    document.getElementById('add-domain-submit').addEventListener('click', async () => {
+      const domain = document.getElementById('add-domain-input').value.trim().toLowerCase();
+      const ask = parseFloat(document.getElementById('add-domain-ask').value) || 0;
+      const floor = parseFloat(document.getElementById('add-domain-floor').value) || 0;
+      const notes = document.getElementById('add-domain-notes').value.trim();
+
+      if (!domain) { Toast.show('Please enter a domain name.', 'error'); return; }
+      if (!/^[a-z0-9][a-z0-9\-]*\.[a-z]{2,}$/.test(domain)) {
+        Toast.show('Invalid domain format. Use e.g. velocity.ai', 'error'); return;
+      }
+
+      const existing = await DB.getAll('domains');
+      if (existing.find(d => d.domain === domain)) {
+        Toast.show('This domain is already in your pipeline.', 'error'); return;
+      }
+      if (existing.filter(d => d.status !== 'sold' && d.status !== 'archived').length >= MAX_DOMAINS) {
+        Toast.show(`Maximum ${MAX_DOMAINS} active domains reached.`, 'error'); return;
+      }
+
+      const submitBtn = document.getElementById('add-domain-submit');
+      const statusEl = document.getElementById('add-domain-status');
+      submitBtn.disabled = true;
+      submitBtn.textContent = '⏳ Evaluating…';
+      statusEl.style.display = 'block';
+      statusEl.innerHTML = `<div class="alert alert-info"><div class="spinner" style="display:inline-block;margin-right:8px"></div>Running 12-phase evaluation for <strong>${escHtml(domain)}</strong>…</div>`;
+
+      try {
+        const scoreCard = await DomainEvaluator.evaluate(domain, ask);
+        const settings = await DB.getSettings();
+        const finalAsk = ask || scoreCard.valuation?.recommended_ask || 0;
+        const finalFloor = floor || scoreCard.valuation?.recommended_floor || 0;
+
+        const domainRecord = {
+          id: generateUUID(),
+          domain,
+          ask_price: finalAsk,
+          floor_price: finalFloor,
+          notes,
+          score_card: scoreCard,
+          status: scoreCard.final_tier === 'C' || !scoreCard.active_outreach ? 'passive' : 'active',
+          created_at: Date.now(),
+          updated_at: Date.now(),
+          sale_price: null,
+          buyer_company: null,
+          buyer_type: null,
+          sold_at: null,
+          archetypes: [],
+          boolean_strings: DomainEvaluator.generateBooleanStrings(scoreCard.keyword || domain.split('.')[0], domain)
+        };
+
+        await DB.put('domains', domainRecord);
+        await DB.logActivity('domain_added', `Domain added: ${domain} — Tier ${scoreCard.final_tier} — ${scoreCard.one_line_verdict}`, domain);
+        await DB.addNotification('Domain Added', domain, null, false, `Tier: ${scoreCard.final_tier} | Active Outreach: ${scoreCard.active_outreach ? 'YES' : 'NO'}`);
+
+        if (scoreCard.active_outreach) {
+          statusEl.innerHTML = `<div class="alert alert-success">✓ Evaluation complete. Tier: <strong>${scoreCard.final_tier}</strong>. Generating buyer archetypes…</div>`;
+          try {
+            const archetypes = await DomainEvaluator.generateBuyerArchetypes(scoreCard);
+            domainRecord.archetypes = archetypes;
+            await DB.put('domains', domainRecord);
+          } catch {}
+        }
+
+        Modal.close(id);
+        Toast.show(`${domain} evaluated — Tier ${scoreCard.final_tier}`, 'success');
+        await App.renderPage('domains');
+        App.updateBadges();
+
+        if (scoreCard.phase1?.result === 'REJECT') {
+          setTimeout(() => Modal.confirm('Domain Rejected', `${domain} failed Phase 1 mechanical screen: ${scoreCard.phase1.reject_reason}. It was saved as C-tier with no active outreach.`, () => {}, false), 300);
+        }
+      } catch (err) {
+        statusEl.innerHTML = `<div class="alert alert-danger">✗ Evaluation failed: ${escHtml(err.message)}</div>`;
+        submitBtn.disabled = false;
+        submitBtn.textContent = '🔍 Evaluate Domain';
+      }
+    });
+  },
+
+  async showEditModal(domainId) {
+    const domain = await DB.get('domains', domainId);
+    if (!domain) return;
+    const id = 'edit-domain';
+    const html = `
+<div class="modal-header">
+  <div class="modal-title">Edit Domain — ${escHtml(domain.domain)}</div>
+  <button class="modal-close" onclick="Modal.close('${id}')">&times;</button>
+</div>
+<div class="modal-body">
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">Asking Price ($)</label>
+      <input class="form-input" id="edit-ask" type="number" value="${domain.ask_price || 0}">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Floor Price ($)</label>
+      <input class="form-input" id="edit-floor" type="number" value="${domain.floor_price || 0}">
+    </div>
+  </div>
+  <div class="form-group">
+    <label class="form-label">Status</label>
+    <select class="form-select" id="edit-status">
+      <option value="active" ${domain.status==='active'?'selected':''}>Active (outreach enabled)</option>
+      <option value="passive" ${domain.status==='passive'?'selected':''}>Passive (listing only)</option>
+      <option value="paused" ${domain.status==='paused'?'selected':''}>Paused</option>
+      <option value="archived" ${domain.status==='archived'?'selected':''}>Archived</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label class="form-label">Notes</label>
+    <textarea class="form-textarea" id="edit-notes">${escHtml(domain.notes || '')}</textarea>
+  </div>
+  <div class="form-group mt-12">
+    <button class="btn btn-secondary w-full" onclick="DomainsPage.reevaluate('${domainId}')">🔄 Re-evaluate with LLM</button>
+  </div>
+</div>
+<div class="modal-footer">
+  <button class="btn btn-secondary" onclick="Modal.close('${id}')">Cancel</button>
+  <button class="btn btn-primary" id="edit-domain-save">Save Changes</button>
+</div>`;
+    Modal.open(id, html);
+
+    document.getElementById('edit-domain-save').addEventListener('click', async () => {
+      domain.ask_price = parseFloat(document.getElementById('edit-ask').value) || 0;
+      domain.floor_price = parseFloat(document.getElementById('edit-floor').value) || 0;
+      domain.status = document.getElementById('edit-status').value;
+      domain.notes = document.getElementById('edit-notes').value.trim();
+      domain.updated_at = Date.now();
+      await DB.put('domains', domain);
+      Modal.close(id);
+      Toast.show('Domain updated.', 'success');
+      await App.renderPage('domains');
+    });
+  },
+
+  async reevaluate(domainId) {
+    const domain = await DB.get('domains', domainId);
+    if (!domain) return;
+    Modal.closeAll();
+    Toast.show(`Re-evaluating ${domain.domain}…`, 'info');
+    try {
+      const scoreCard = await DomainEvaluator.evaluate(domain.domain, domain.ask_price);
+      domain.score_card = scoreCard;
+      domain.boolean_strings = DomainEvaluator.generateBooleanStrings(scoreCard.keyword || domain.domain.split('.')[0], domain.domain);
+      domain.status = scoreCard.final_tier === 'C' || !scoreCard.active_outreach ? 'passive' : 'active';
+      domain.updated_at = Date.now();
+      await DB.put('domains', domain);
+      await DB.logActivity('domain_reevaluated', `Re-evaluated: ${domain.domain} — Tier ${scoreCard.final_tier}`, domain.domain);
+      Toast.show(`Re-evaluation complete. Tier: ${scoreCard.final_tier}`, 'success');
+      await App.renderPage('domains');
+    } catch (err) {
+      Toast.show('Re-evaluation failed: ' + err.message, 'error');
+    }
+  },
+
+  async viewScoreCard(domainId) {
+    const domain = await DB.get('domains', domainId);
+    if (!domain || !domain.score_card) { Toast.show('No score card available. Evaluate the domain first.', 'error'); return; }
+    const sc = domain.score_card;
+    const text = DomainEvaluator.formatScoreCard(sc);
+    const id = 'scorecard-view';
+    const html = `
+<div class="modal-header">
+  <div class="modal-title">Score Card — ${escHtml(domain.domain)}</div>
+  <button class="modal-close" onclick="Modal.close('${id}')">&times;</button>
+</div>
+<div class="modal-body">
+  <div class="flex gap-8 mb-16" style="flex-wrap:wrap">
+    <span class="tier-badge ${tierClass(sc.final_tier)}">${sc.final_tier}</span>
+    <span class="status-badge ${sc.active_outreach ? 'status-active' : 'status-passive'}">${sc.active_outreach ? 'OUTREACH: YES' : 'OUTREACH: NO'}</span>
+    <span style="color:${sc.market_velocity==='Hot'?'var(--red)':sc.market_velocity==='Warm'?'var(--yellow)':'var(--text-muted)'};font-size:12px">${sc.market_velocity === 'Hot' ? '🔥' : sc.market_velocity === 'Warm' ? '🌡' : '❄'} ${sc.market_velocity || '—'}</span>
+  </div>
+  <div class="scorecard">${escHtml(text)}</div>
+  ${domain.archetypes?.length > 0 ? `
+  <hr class="divider">
+  <div class="card-title">Buyer Archetypes</div>
+  <div class="grid-auto mt-12">
+    ${domain.archetypes.map(a => `
+    <div class="card" style="padding:14px">
+      <div style="font-size:12px;font-weight:700;color:var(--accent);text-transform:uppercase;margin-bottom:6px">${escHtml(a.stage)}</div>
+      <div style="font-size:13px;font-weight:600;margin-bottom:4px">${escHtml(a.title)}</div>
+      <div style="font-size:12px;color:var(--text-secondary);margin-bottom:6px">${escHtml(a.why_need)}</div>
+      <div style="font-size:11px;color:var(--green)">${escHtml(a.budget_range)}</div>
+      <div style="font-size:11px;color:var(--yellow);margin-top:4px">${escHtml(a.buy_now_reason)}</div>
+    </div>`).join('')}
+  </div>` : ''}
+</div>
+<div class="modal-footer">
+  <button class="btn btn-secondary" onclick="DomainsPage.viewBooleans('${domainId}');Modal.close('${id}')">View Search Strings</button>
+  <button class="btn btn-secondary" onclick="ExportEngine.exportDomain('${domainId}')">⬇ Export</button>
+  <button class="btn btn-primary" onclick="Modal.close('${id}')">Close</button>
+</div>`;
+    Modal.open(id, html, { size: 'lg' });
+  },
+
+  async viewBooleans(domainId) {
+    const domain = await DB.get('domains', domainId);
+    if (!domain) return;
+    const strings = domain.boolean_strings || DomainEvaluator.generateBooleanStrings(domain.domain.split('.')[0], domain.domain);
+    const id = 'booleans-view';
+    const categories = {
+      'Company Discovery': strings.slice(0, 6),
+      'Decision Maker Discovery': strings.slice(6, 10),
+      'Funding Signal Discovery': strings.slice(10, 14),
+      'Email & Contact Discovery': strings.slice(14, 18),
+      'LinkedIn Mining': strings.slice(18, 21),
+      'Market Intelligence': strings.slice(21)
+    };
+    const html = `
+<div class="modal-header">
+  <div class="modal-title">Google Boolean Search Strings — ${escHtml(domain.domain)}</div>
+  <button class="modal-close" onclick="Modal.close('${id}')">&times;</button>
+</div>
+<div class="modal-body">
+  <div class="alert alert-info">Copy each string and paste into Google. Do not add quotes around the entire string. Results feed back into Lead Pipeline as raw leads.</div>
+  ${Object.entries(categories).map(([cat, items]) => `
+  <div class="mb-16">
+    <div class="card-title">${escHtml(cat)}</div>
+    ${items.map((s, i) => `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+      <code style="flex:1;font-size:11px;padding:6px 10px;border-radius:4px;background:var(--bg-primary);border:1px solid var(--border);overflow-x:auto;white-space:nowrap">${escHtml(s)}</code>
+      <a href="https://www.google.com/search?q=${encodeURIComponent(s)}" target="_blank" class="btn btn-secondary btn-xs" style="flex-shrink:0">🔍 Search</a>
+      <button class="btn btn-secondary btn-xs" style="flex-shrink:0" onclick="navigator.clipboard.writeText(${JSON.stringify(s)});Toast.show('Copied','success')">Copy</button>
+    </div>`).join('')}
+  </div>`).join('')}
+</div>
+<div class="modal-footer">
+  <button class="btn btn-secondary" onclick="navigator.clipboard.writeText(${JSON.stringify(strings.join('\n'))});Toast.show('All strings copied','success')">Copy All</button>
+  <button class="btn btn-primary" onclick="Modal.close('${id}')">Close</button>
+</div>`;
+    Modal.open(id, html, { size: 'lg' });
+  },
+
+  markSold(domainId) {
+    const id = 'mark-sold';
+    const html = `
+<div class="modal-header">
+  <div class="modal-title">Mark Domain as Sold</div>
+  <button class="modal-close" onclick="Modal.close('${id}')">&times;</button>
+</div>
+<div class="modal-body">
+  <div class="form-group">
+    <label class="form-label">Sale Price ($) *</label>
+    <input class="form-input" id="sold-price" type="number" min="0" placeholder="e.g. 25000">
+  </div>
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">Buyer Company</label>
+      <input class="form-input" id="sold-buyer" placeholder="Company name">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Buyer Type</label>
+      <select class="form-select" id="sold-buyer-type">
+        <option value="startup">Startup</option>
+        <option value="enterprise">Enterprise</option>
+        <option value="investor">Investor/Domainer</option>
+        <option value="saas">SaaS Company</option>
+        <option value="agency">Agency</option>
+        <option value="other">Other</option>
+      </select>
+    </div>
+  </div>
+  <div class="form-group">
+    <label class="form-label">Notes</label>
+    <textarea class="form-textarea" id="sold-notes" placeholder="Deal notes..." style="min-height:60px"></textarea>
+  </div>
+</div>
+<div class="modal-footer">
+  <button class="btn btn-secondary" onclick="Modal.close('${id}')">Cancel</button>
+  <button class="btn btn-success" id="sold-confirm">💰 Confirm Sale</button>
+</div>`;
+    Modal.open(id, html);
+
+    document.getElementById('sold-confirm').addEventListener('click', async () => {
+      const price = parseFloat(document.getElementById('sold-price').value);
+      if (!price) { Toast.show('Enter a sale price.', 'error'); return; }
+      const domain = await DB.get('domains', domainId);
+      if (!domain) return;
+      domain.status = 'sold';
+      domain.sale_price = price;
+      domain.buyer_company = document.getElementById('sold-buyer').value.trim();
+      domain.buyer_type = document.getElementById('sold-buyer-type').value;
+      domain.sold_notes = document.getElementById('sold-notes').value.trim();
+      domain.sold_at = Date.now();
+      domain.updated_at = Date.now();
+      await DB.put('domains', domain);
+      await DB.logActivity('sold', `Domain sold: ${domain.domain} for ${formatMoney(price)} to ${domain.buyer_company || 'unknown'}`, domain.domain, { price, buyer: domain.buyer_company });
+      await DB.addNotification('Domain Sold', domain.domain, { name: domain.buyer_company, score: price, priority: domain.score_card?.final_tier }, true, `Sold for ${formatMoney(price)}`);
+
+      const settings = await DB.getSettings();
+      await NotificationSystem.sendOwnerEmail('Domain Sold', domain.domain, { tier: domain.score_card?.final_tier, name: domain.buyer_company, company: domain.buyer_company, priority: domain.score_card?.final_tier, score: price, actionRequired: false }, settings);
+
+      Modal.close(id);
+      Toast.show(`${domain.domain} marked as sold for ${formatMoney(price)}! 🎉`, 'success');
+      await App.renderPage('domains');
+      App.updateBadges();
+    });
+  },
+
+  async deleteDomain(domainId) {
+    const domain = await DB.get('domains', domainId);
+    if (!domain) return;
+    Modal.confirm('Delete Domain', `Remove ${domain.domain} from the pipeline? This will not delete associated leads.`, async () => {
+      await DB.delete('domains', domainId);
+      Toast.show(`${domain.domain} removed.`, 'warning');
+      await App.renderPage('domains');
+      App.updateBadges();
+    }, true);
+  }
+};
+
+// ---- M3: LEADS PAGE ----
+
+const LeadsPage = {
+  filters: { domain: 'all', priority: 'all', status: 'all', search: '' },
+  viewMode: 'table',
+
+  async render() {
+    const allDomains = await DB.getAll('domains');
+    const allLeads = await DB.getAll('leads');
+
+    const filtered = this.applyFilters(allLeads);
+    const sorted = [...filtered].sort((a,b) => b.total_lead_score - a.total_lead_score);
+
+    const domainOptions = allDomains.map(d => `<option value="${escHtml(d.domain)}" ${this.filters.domain===d.domain?'selected':''}>${escHtml(d.domain)}</option>`).join('');
+
+    return `
+<div class="section-header mb-20">
+  <div>
+    <div class="section-title">Lead Pipeline</div>
+    <div class="section-sub">${filtered.length} of ${allLeads.length} leads shown</div>
+  </div>
+  <div class="flex gap-8">
+    <button class="btn btn-secondary btn-sm" onclick="LeadsPage.setView('table')" id="view-table-btn">☰ Table</button>
+    <button class="btn btn-secondary btn-sm" onclick="LeadsPage.setView('kanban')" id="view-kanban-btn">⬛ Kanban</button>
+    <button class="btn btn-primary btn-sm" onclick="LeadsPage.showAddModal()">+ Add Lead</button>
+  </div>
+</div>
+
+<div class="filter-bar">
+  <input class="form-input" id="lead-search" placeholder="Search leads…" value="${escHtml(this.filters.search)}" oninput="LeadsPage.setFilter('search',this.value)">
+  <select class="form-select" onchange="LeadsPage.setFilter('domain',this.value)">
+    <option value="all" ${this.filters.domain==='all'?'selected':''}>All Domains</option>
+    ${domainOptions}
+  </select>
+  <select class="form-select" onchange="LeadsPage.setFilter('priority',this.value)">
+    <option value="all" ${this.filters.priority==='all'?'selected':''}>All Priorities</option>
+    <option value="HIGH" ${this.filters.priority==='HIGH'?'selected':''}>HIGH</option>
+    <option value="MEDIUM" ${this.filters.priority==='MEDIUM'?'selected':''}>MEDIUM</option>
+    <option value="LOW" ${this.filters.priority==='LOW'?'selected':''}>LOW</option>
+    <option value="DISQUALIFY" ${this.filters.priority==='DISQUALIFY'?'selected':''}>DISQUALIFY</option>
+  </select>
+  <select class="form-select" onchange="LeadsPage.setFilter('status',this.value)">
+    <option value="all" ${this.filters.status==='all'?'selected':''}>All Statuses</option>
+    <option value="not_contacted">Not Contacted</option>
+    <option value="emailed">Emailed</option>
+    <option value="opened">Opened</option>
+    <option value="replied">Replied</option>
+    <option value="negotiating">Negotiating</option>
+    <option value="dead">Dead</option>
+  </select>
+  <button class="btn btn-secondary btn-sm" onclick="LeadsPage.clearFilters()">Clear</button>
+</div>
+
+<div id="leads-view-container">
+  ${this.viewMode === 'kanban' ? this.renderKanban(allLeads) : this.renderTable(sorted)}
+</div>`;
+  },
+
+  applyFilters(leads) {
+    return leads.filter(l => {
+      if (this.filters.domain !== 'all' && l.domain !== this.filters.domain) return false;
+      if (this.filters.priority !== 'all' && l.priority !== this.filters.priority) return false;
+      if (this.filters.status !== 'all' && l.outreach_status !== this.filters.status) return false;
+      if (this.filters.search) {
+        const s = this.filters.search.toLowerCase();
+        if (!((l.contact_name||'').toLowerCase().includes(s) || (l.company_name||'').toLowerCase().includes(s) || (l.email_primary||'').toLowerCase().includes(s) || (l.domain||'').toLowerCase().includes(s))) return false;
+      }
+      return true;
+    });
+  },
+
+  renderTable(leads) {
+    if (leads.length === 0) return `<div class="card"><div class="empty-state"><div class="empty-state-icon">👤</div><div class="empty-state-title">No leads found</div><div class="empty-state-sub">Adjust filters or add a lead manually</div></div></div>`;
+    return `
+<div class="card" style="padding:0">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Contact</th>
+          <th>Domain</th>
+          <th>Priority</th>
+          <th>Score</th>
+          <th>Status</th>
+          <th>Email</th>
+          <th>Fit</th>
+          <th>Budget</th>
+          <th>Speed</th>
+          <th>Added</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${leads.map(l => `
+        <tr>
+          <td>
+            <div style="font-weight:600">${escHtml(l.contact_name || '—')}</div>
+            <div style="font-size:11px;color:var(--text-muted)">${escHtml(l.contact_title || '')} ${l.company_name ? '@ ' + escHtml(l.company_name) : ''}</div>
+          </td>
+          <td>
+            <span class="tier-badge ${tierClass(l.domain_tier)}">${escHtml(l.domain_tier || '?')}</span>
+            <div style="font-size:11px;color:var(--text-secondary);margin-top:3px">${escHtml(l.domain)}</div>
+          </td>
+          <td><span class="priority-badge ${priorityClass(l.priority)}">${l.priority}</span></td>
+          <td>
+            <div style="font-size:16px;font-weight:800;color:${l.total_lead_score>=75?'var(--red)':l.total_lead_score>=50?'var(--yellow)':'var(--text-secondary)'}">${l.total_lead_score}</div>
+          </td>
+          <td><span class="status-badge status-${(l.outreach_status||'not_contacted').replace(/[^a-z_]/g,'')}">${(l.outreach_status||'not_contacted').replace(/_/g,' ')}</span></td>
+          <td>
+            <div style="font-size:12px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(l.email_primary || '—')}</div>
+            ${l.follow_up_count > 0 ? `<div style="font-size:10px;color:var(--text-muted)">${l.follow_up_count} follow-up${l.follow_up_count!==1?'s':''}</div>` : ''}
+          </td>
+          <td><div style="text-align:center;font-weight:700;color:${l.domain_fit_score>=7?'var(--green)':l.domain_fit_score>=4?'var(--yellow)':'var(--red)'}">${l.domain_fit_score}/10</div></td>
+          <td><div style="text-align:center;font-weight:700;color:${l.budget_probability>=7?'var(--green)':l.budget_probability>=4?'var(--yellow)':'var(--red)'}">${l.budget_probability}/10</div></td>
+          <td><div style="text-align:center;font-weight:700;color:${l.decision_speed>=7?'var(--green)':l.decision_speed>=4?'var(--yellow)':'var(--red)'}">${l.decision_speed}/10</div></td>
+          <td><div class="text-muted text-xs">${timeAgo(l.date_found)}</div></td>
+          <td>
+            <div class="table-actions">
+              <button class="btn btn-secondary btn-xs" onclick="LeadsPage.viewLead('${l.lead_id}')">View</button>
+              <button class="btn btn-primary btn-xs" onclick="OutreachPage.generateEmail('${l.lead_id}')">✉</button>
+              ${l.outreach_status === 'replied' ? `<button class="btn btn-warning btn-xs" onclick="LeadsPage.analyzeReply('${l.lead_id}')">💬 Reply</button>` : ''}
+              <button class="btn btn-danger btn-xs" onclick="LeadsPage.deleteLead('${l.lead_id}')">✕</button>
+            </div>
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>
+</div>`;
+  },
+
+  renderKanban(allLeads) {
+    const filtered = this.applyFilters(allLeads);
+    const cols = [
+      { key: 'not_contacted', label: 'Not Contacted', color: 'var(--text-muted)' },
+      { key: 'emailed',       label: 'Emailed',        color: 'var(--blue)' },
+      { key: 'opened',        label: 'Opened',          color: 'var(--cyan)' },
+      { key: 'replied',       label: 'Replied',         color: 'var(--green)' },
+      { key: 'negotiating',   label: 'Negotiating',     color: 'var(--yellow)' },
+      { key: 'dead',          label: 'Dead/Ghosted',    color: 'var(--red)' }
+    ];
+    return `
+<div class="kanban-board">
+  ${cols.map(col => {
+    const colLeads = filtered.filter(l => l.outreach_status === col.key);
+    return `
+    <div class="kanban-col">
+      <div class="kanban-col-header">
+        <div class="kanban-col-title" style="color:${col.color}">${col.label}</div>
+        <div class="kanban-col-count">${colLeads.length}</div>
+      </div>
+      ${colLeads.length === 0 ? '<div style="font-size:12px;color:var(--text-muted);text-align:center;padding:12px">Empty</div>' :
+        colLeads.slice(0,15).map(l => `
+        <div class="kanban-card" onclick="LeadsPage.viewLead('${l.lead_id}')">
+          <div class="kanban-card-name">${escHtml(l.contact_name || '—')}</div>
+          <div class="kanban-card-company">${escHtml(l.company_name || '—')}</div>
+          <div class="kanban-card-meta">
+            <span class="priority-badge ${priorityClass(l.priority)}">${l.priority}</span>
+            <span class="tier-badge ${tierClass(l.domain_tier)}">${l.domain_tier||'?'}</span>
+            <span style="font-size:11px;color:var(--text-muted);margin-left:auto">${l.total_lead_score}</span>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:6px">${escHtml(l.domain)}</div>
+        </div>`).join('')}
+      ${colLeads.length > 15 ? `<div style="font-size:11px;color:var(--text-muted);text-align:center;padding:8px">+${colLeads.length-15} more</div>` : ''}
+    </div>`;
+  }).join('')}
+</div>`;
+  },
+
+  async setFilter(key, val) {
+    this.filters[key] = val;
+    await App.renderPage('leads');
+  },
+
+  async clearFilters() {
+    this.filters = { domain: 'all', priority: 'all', status: 'all', search: '' };
+    await App.renderPage('leads');
+  },
+
+  async setView(mode) {
+    this.viewMode = mode;
+    await App.renderPage('leads');
+  },
+
+  async viewLead(leadId) {
+    const lead = await DB.get('leads', leadId);
+    if (!lead) return;
+    const domain = (await DB.getAll('domains')).find(d => d.domain === lead.domain);
+    const sc = domain?.score_card || {};
+    const hooks = (() => { try { return JSON.parse(lead.personalization_hooks || '[]'); } catch { return []; } })();
+    const altEmails = (() => { try { return JSON.parse(lead.email_alternatives || '[]'); } catch { return []; } })();
+
+    const id = 'view-lead';
+    const html = `
+<div class="modal-header">
+  <div class="modal-title">${escHtml(lead.contact_name || '—')} @ ${escHtml(lead.company_name || '—')}</div>
+  <button class="modal-close" onclick="Modal.close('${id}')">&times;</button>
+</div>
+<div class="modal-body">
+  <div class="flex gap-8 mb-16" style="flex-wrap:wrap">
+    <span class="priority-badge ${priorityClass(lead.priority)}">${lead.priority}</span>
+    <span class="tier-badge ${tierClass(lead.domain_tier)}">${lead.domain_tier}</span>
+    <span class="status-badge status-${(lead.outreach_status||'not_contacted').replace(/[^a-z_]/g,'')}">${(lead.outreach_status||'').replace(/_/g,' ')}</span>
+    <span style="font-size:14px;font-weight:800;color:${lead.total_lead_score>=75?'var(--red)':lead.total_lead_score>=50?'var(--yellow)':'var(--text-secondary)'}">Score: ${lead.total_lead_score}/100</span>
+    ${lead.manual_intervention ? '<span class="status-badge status-negotiating">🧑 HUMAN MODE</span>' : ''}
+  </div>
+
+  <div class="tabs" id="lead-tabs">
+    <button class="tab-btn active" onclick="switchTab('lead-tabs','lead-tab-',0)">Contact</button>
+    <button class="tab-btn" onclick="switchTab('lead-tabs','lead-tab-',1)">Intelligence</button>
+    <button class="tab-btn" onclick="switchTab('lead-tabs','lead-tab-',2)">Outreach</button>
+    <button class="tab-btn" onclick="switchTab('lead-tabs','lead-tab-',3)">Notes</button>
+  </div>
+
+  <div class="tab-content active" id="lead-tab-0">
+    <div class="form-row">
+      <div>
+        <div class="form-label">Full Name</div><div style="font-size:14px;font-weight:600">${escHtml(lead.contact_name||'—')}</div>
+      </div>
+      <div>
+        <div class="form-label">Title</div><div style="font-size:13px">${escHtml(lead.contact_title||'—')}</div>
+      </div>
+    </div>
+    <div class="form-row mt-12">
+      <div>
+        <div class="form-label">Company</div><div style="font-size:14px;font-weight:600">${escHtml(lead.company_name||'—')}</div>
+      </div>
+      <div>
+        <div class="form-label">Website</div><div style="font-size:13px">${lead.company_website ? `<a href="${escHtml(lead.company_website)}" target="_blank" style="color:var(--accent)">${escHtml(lead.company_website)}</a>` : '—'}</div>
+      </div>
+    </div>
+    <div class="form-row mt-12">
+      <div>
+        <div class="form-label">Primary Email</div>
+        <div style="font-size:13px;color:var(--cyan)">${escHtml(lead.email_primary||'—')}</div>
+        ${altEmails.length>0?`<div class="text-xs text-muted mt-8">Alternatives: ${altEmails.map(e=>escHtml(e)).join(', ')}</div>`:''}
+      </div>
+      <div>
+        <div class="form-label">HQ</div><div style="font-size:13px">${escHtml(lead.company_hq||'—')}</div>
+      </div>
+    </div>
+    <div class="form-row mt-12">
+      <div>
+        <div class="form-label">LinkedIn</div>
+        <div>${lead.contact_linkedin ? `<a href="https://${lead.contact_linkedin.replace(/^https?:\/\//,'')}" target="_blank" style="color:var(--accent);font-size:13px">${escHtml(lead.contact_linkedin)}</a>` : '—'}</div>
+      </div>
+      <div>
+        <div class="form-label">Twitter/X</div>
+        <div style="font-size:13px">${lead.contact_twitter ? `<a href="https://twitter.com/${lead.contact_twitter.replace('@','')}" target="_blank" style="color:var(--accent)">${escHtml(lead.contact_twitter)}</a>` : '—'}</div>
+      </div>
+    </div>
+    <div class="form-row mt-12">
+      <div>
+        <div class="form-label">Funding Status</div><div style="font-size:13px">${escHtml(lead.funding_status||'—')}</div>
+      </div>
+      <div>
+        <div class="form-label">Company Size</div><div style="font-size:13px">${escHtml(lead.company_size||'—')}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-content" id="lead-tab-1">
+    <div class="form-label">Pain Points / Why They Need This Domain</div>
+    <div style="font-size:13px;color:var(--text-secondary);padding:10px;background:var(--bg-primary);border-radius:6px;margin-bottom:12px">${escHtml(lead.pain_points||'—')}</div>
+    <div class="form-label">Personalization Hooks</div>
+    ${hooks.map((h,i) => `<div style="display:flex;gap:8px;margin-bottom:6px"><span style="color:var(--accent);font-weight:700;font-size:12px">${i+1}.</span><div style="font-size:13px;color:var(--text-secondary)">${escHtml(h)}</div></div>`).join('')}
+    <div class="form-row mt-12">
+      <div>
+        <div class="form-label">Domain Fit Score</div>
+        <div class="score-ring-wrap">
+          <div class="score-ring ${lead.domain_fit_score>=7?'high':lead.domain_fit_score>=4?'medium':'low'}">${lead.domain_fit_score}</div>
+          <div class="text-secondary text-sm">out of 10</div>
+        </div>
+      </div>
+      <div>
+        <div class="form-label">Budget Probability</div>
+        <div class="score-ring-wrap">
+          <div class="score-ring ${lead.budget_probability>=7?'high':lead.budget_probability>=4?'medium':'low'}">${lead.budget_probability}</div>
+          <div class="text-secondary text-sm">out of 10</div>
+        </div>
+      </div>
+      <div>
+        <div class="form-label">Decision Speed</div>
+        <div class="score-ring-wrap">
+          <div class="score-ring ${lead.decision_speed>=7?'high':lead.decision_speed>=4?'medium':'low'}">${lead.decision_speed}</div>
+          <div class="text-secondary text-sm">out of 10</div>
+        </div>
+      </div>
+    </div>
+    <div class="form-row mt-12">
+      <div>
+        <div class="form-label">Source</div><div style="font-size:13px">${lead.source_url ? `<a href="${escHtml(lead.source_url)}" target="_blank" style="color:var(--accent)">View Source</a>` : escHtml(lead.source_method||'manual')}</div>
+      </div>
+      <div>
+        <div class="form-label">LLM Used</div><div style="font-size:13px;text-transform:capitalize">${escHtml(lead.llm_used||'—')}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-content" id="lead-tab-2">
+    <div class="form-label mb-12">Outreach Status</div>
+    <div class="flex gap-8 mb-16" style="flex-wrap:wrap">
+      ${['not_contacted','emailed','opened','replied','negotiating','sold-lead','dead'].map(s => `
+      <button class="btn btn-sm ${lead.outreach_status===s?'btn-primary':'btn-secondary'}" onclick="LeadsPage.updateStatus('${lead.lead_id}','${s}','${id}')">${s.replace(/_/g,' ').replace(/-/g,' ')}</button>`).join('')}
+    </div>
+    ${lead.email_subject ? `
+    <div class="email-block">
+      <div class="email-block-label">Last Email Sent</div>
+      <div class="email-subject">${escHtml(lead.email_subject)}</div>
+      <div class="email-body">${escHtml(lead.email_body)}</div>
+    </div>` : '<div class="alert alert-info">No email sent yet. Go to Outreach Center to generate an email sequence.</div>'}
+    ${lead.reply_content ? `
+    <div class="email-block" style="border-color:var(--green)">
+      <div class="email-block-label">Reply Received</div>
+      <div class="email-body">${escHtml(lead.reply_content)}</div>
+    </div>
+    <button class="btn btn-warning" onclick="LeadsPage.analyzeReply('${lead.lead_id}')">🔍 Analyze Reply with AI</button>` : ''}
+    <div class="form-row mt-12">
+      <div>
+        <div class="form-label">Sent At</div><div style="font-size:13px">${formatTime(lead.email_sent_at)}</div>
+      </div>
+      <div>
+        <div class="form-label">Follow-ups Sent</div><div style="font-size:13px">${lead.follow_up_count || 0}</div>
+      </div>
+    </div>
+    ${lead.outcome !== 'pending' ? `
+    <div class="mt-12">
+      <div class="form-label">Outcome</div>
+      <div style="font-size:14px;font-weight:700;text-transform:capitalize;color:${lead.outcome==='sold'?'var(--purple)':lead.outcome==='rejected'?'var(--red)':lead.outcome==='interested'?'var(--green)':'var(--text-secondary)'}">${lead.outcome}</div>
+      ${lead.sale_price ? `<div class="text-secondary text-sm mt-8">Sale price: ${formatMoney(lead.sale_price)}</div>` : ''}
+    </div>` : ''}
+  </div>
+
+  <div class="tab-content" id="lead-tab-3">
+    <div class="form-group">
+      <label class="form-label">Notes</label>
+      <textarea class="form-textarea" id="lead-notes-edit" style="min-height:120px">${escHtml(lead.notes||'')}</textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Outcome</label>
+      <select class="form-select" id="lead-outcome-edit">
+        ${['pending','interested','negotiating','sold','rejected','ghosted'].map(o => `<option value="${o}" ${lead.outcome===o?'selected':''}>${o}</option>`).join('')}
+      </select>
+    </div>
+    ${lead.outcome === 'sold' || document.getElementById('lead-outcome-edit')?.value === 'sold' ? `
+    <div class="form-group">
+      <label class="form-label">Sale Price ($)</label>
+      <input class="form-input" type="number" id="lead-sale-price" value="${lead.sale_price||''}">
+    </div>` : ''}
+    <button class="btn btn-primary" onclick="LeadsPage.saveLeadNotes('${lead.lead_id}','${id}')">Save Notes</button>
+  </div>
+</div>
+<div class="modal-footer">
+  <button class="btn btn-secondary" onclick="LeadsPage.deleteLead('${lead.lead_id}');Modal.close('${id}')">✕ Delete</button>
+  <button class="btn btn-primary" onclick="OutreachPage.generateEmail('${lead.lead_id}');Modal.close('${id}')">✉ Generate Email</button>
+  <button class="btn btn-secondary" onclick="Modal.close('${id}')">Close</button>
+</div>`;
+    Modal.open(id, html, { size: 'xl' });
+  },
+
+  async updateStatus(leadId, newStatus, modalId) {
+    const lead = await DB.get('leads', leadId);
+    if (!lead) return;
+    lead.outreach_status = newStatus;
+    if (newStatus === 'replied') {
+      lead.reply_received_at = lead.reply_received_at || Date.now();
+      lead.manual_intervention = true;
+    }
+    if (newStatus === 'emailed' && !lead.email_sent_at) lead.email_sent_at = Date.now();
+    await DB.put('leads', lead);
+    Toast.show('Status updated.', 'success');
+    await DB.logActivity('status_update', `Lead status updated to ${newStatus}: ${lead.contact_name} @ ${lead.company_name}`, lead.domain);
+    if (modalId) { Modal.close(modalId); }
+    await App.renderPage('leads');
+    App.updateBadges();
+  },
+
+  async saveLeadNotes(leadId, modalId) {
+    const lead = await DB.get('leads', leadId);
+    if (!lead) return;
+    lead.notes = document.getElementById('lead-notes-edit')?.value || lead.notes;
+    lead.outcome = document.getElementById('lead-outcome-edit')?.value || lead.outcome;
+    const saleInput = document.getElementById('lead-sale-price');
+    if (saleInput) lead.sale_price = parseFloat(saleInput.value) || null;
+    await DB.put('leads', lead);
+    Toast.show('Notes saved.', 'success');
+    if (modalId) Modal.close(modalId);
+    await App.renderPage('leads');
+  },
+
+  async analyzeReply(leadId) {
+    const lead = await DB.get('leads', leadId);
+    if (!lead) return;
+
+    const promptId = 'reply-prompt';
+    if (!lead.reply_content) {
+      const html = `
+<div class="modal-header">
+  <div class="modal-title">Enter Reply Content</div>
+  <button class="modal-close" onclick="Modal.close('${promptId}')">&times;</button>
+</div>
+<div class="modal-body">
+  <div class="form-group">
+    <label class="form-label">Paste the prospect's reply here</label>
+    <textarea class="form-textarea" id="reply-text" placeholder="Paste their email reply…" style="min-height:140px"></textarea>
+  </div>
+</div>
+<div class="modal-footer">
+  <button class="btn btn-secondary" onclick="Modal.close('${promptId}')">Cancel</button>
+  <button class="btn btn-primary" id="analyze-reply-btn">🔍 Analyze Reply</button>
+</div>`;
+      Modal.open(promptId, html);
+      document.getElementById('analyze-reply-btn').addEventListener('click', async () => {
+        const txt = document.getElementById('reply-text').value.trim();
+        if (!txt) { Toast.show('Enter the reply text.', 'error'); return; }
+        lead.reply_content = txt;
+        lead.reply_received_at = Date.now();
+        lead.outreach_status = 'replied';
+        lead.manual_intervention = true;
+        await DB.put('leads', lead);
+        Modal.close(promptId);
+        await this._doAnalyzeReply(lead);
+      });
+      return;
+    }
+    await this._doAnalyzeReply(lead);
+  },
+
+  async _doAnalyzeReply(lead) {
+    const allDomains = await DB.getAll('domains');
+    const domain = allDomains.find(d => d.domain === lead.domain);
+    if (!domain?.score_card) { Toast.show('Domain score card not found.', 'error'); return; }
+
+    Toast.show('Analyzing reply with AI…', 'info');
+    try {
+      const analysis = await LeadEngine.analyzeReply(lead, domain.score_card, lead.reply_content);
+      const id = 'reply-analysis';
+      const html = `
+<div class="modal-header">
+  <div class="modal-title">Reply Analysis — ${escHtml(lead.contact_name)} @ ${escHtml(lead.company_name)}</div>
+  <button class="modal-close" onclick="Modal.close('${id}')">&times;</button>
+</div>
+<div class="modal-body">
+  <div class="alert ${analysis.sentiment==='Interested'?'alert-success':analysis.sentiment==='Negative'?'alert-danger':'alert-info'}">
+    <strong>Sentiment:</strong> ${escHtml(analysis.sentiment)} &nbsp;|&nbsp; <strong>Intent:</strong> ${escHtml(analysis.intent)}
+  </div>
+
+  <div class="form-label mt-16">Response Strategy</div>
+  ${(analysis.response_strategy||[]).map((s,i) => `<div style="display:flex;gap:8px;margin-bottom:8px"><span style="color:var(--accent);font-weight:700">${i+1}.</span><div style="font-size:13px;color:var(--text-secondary)">${escHtml(s)}</div></div>`).join('')}
+
+  <div class="form-label mt-16">Suggested Reply Draft</div>
+  <div class="email-block">
+    <textarea class="form-textarea" id="suggested-reply" style="min-height:140px;background:transparent;border:none;padding:0">${escHtml(analysis.suggested_reply||'')}</textarea>
+  </div>
+
+  <div class="form-row mt-12">
+    <div>
+      <div class="form-label">Negotiation Floor</div>
+      <div style="font-size:18px;font-weight:800;color:var(--green)">${formatMoney(analysis.negotiation_floor)}</div>
+      <div class="text-muted text-xs">${escHtml(analysis.negotiation_max_concession||'')}</div>
+    </div>
+    <div>
+      <div class="form-label">Close Probability (30 days)</div>
+      <div style="font-size:18px;font-weight:800;color:${analysis.close_probability_30d>=60?'var(--green)':analysis.close_probability_30d>=30?'var(--yellow)':'var(--red)'}">${analysis.close_probability_30d}%</div>
+      <div class="text-muted text-xs">${escHtml(analysis.close_probability_reasoning||'')}</div>
+    </div>
+  </div>
+
+  ${(analysis.red_flags||[]).length > 0 ? `
+  <div class="alert alert-warning mt-12">
+    <div><strong>⚠ Red Flags</strong></div>
+    ${(analysis.red_flags||[]).map(f => `<div style="margin-top:4px">• ${escHtml(f)}</div>`).join('')}
+  </div>` : ''}
+
+  <div class="alert alert-info mt-12">🧑 HUMAN INTERVENTION MODE — Review the suggested reply, edit as needed, and send manually. Do not auto-respond.</div>
+</div>
+<div class="modal-footer">
+  <button class="btn btn-secondary" onclick="Modal.close('${id}')">Close</button>
+  <button class="btn btn-primary" onclick="navigator.clipboard.writeText(document.getElementById('suggested-reply').value);Toast.show('Reply copied to clipboard','success')">Copy Reply</button>
+</div>`;
+      Modal.open(id, html, { size: 'lg' });
+      await DB.addNotification('Reply Analyzed', lead.domain, { name: lead.contact_name, company: lead.company_name, score: analysis.close_probability_30d, priority: lead.priority }, true, `Sentiment: ${analysis.sentiment} | Close probability: ${analysis.close_probability_30d}%`);
+    } catch (err) {
+      Toast.show('Reply analysis failed: ' + err.message, 'error');
+    }
+  },
+
+  showAddModal() {
+    DB.getAll('domains').then(domains => {
+      if (domains.length === 0) { Toast.show('Add a domain first before adding leads.', 'warning'); App.navigate('domains'); return; }
+      this._showAddModalWithDomains(domains, null);
+    });
+  },
+
+  showAddModalForDomain(domainId) {
+    DB.getAll('domains').then(domains => {
+      this._showAddModalWithDomains(domains, domainId);
+    });
+  },
+
+  _showAddModalWithDomains(domains, preselectedDomainId) {
+    const id = 'add-lead';
+    const html = `
+<div class="modal-header">
+  <div class="modal-title">Add Lead Manually</div>
+  <button class="modal-close" onclick="Modal.close('${id}')">&times;</button>
+</div>
+<div class="modal-body">
+  <div class="alert alert-info">DOIS will enrich this lead using AI and calculate a lead score automatically.</div>
+  <div class="form-group">
+    <label class="form-label">Domain *</label>
+    <select class="form-select" id="lead-domain-select">
+      ${domains.map(d => `<option value="${escHtml(d.id)}" ${d.id===preselectedDomainId?'selected':''}>${escHtml(d.domain)} (${d.score_card?.final_tier||'?'})</option>`).join('')}
+    </select>
+  </div>
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">Contact Name</label>
+      <input class="form-input" id="lead-contact-name" placeholder="John Smith">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Contact Title</label>
+      <input class="form-input" id="lead-contact-title" placeholder="CEO / Founder / CMO">
+    </div>
+  </div>
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">Company Name *</label>
+      <input class="form-input" id="lead-company-name" placeholder="Acme Inc">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Company Website</label>
+      <input class="form-input" id="lead-company-website" placeholder="https://acme.co">
+    </div>
+  </div>
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">Primary Email</label>
+      <input class="form-input" id="lead-email" placeholder="john@acme.co">
+    </div>
+    <div class="form-group">
+      <label class="form-label">LinkedIn URL</label>
+      <input class="form-input" id="lead-linkedin" placeholder="linkedin.com/in/johnsmith">
+    </div>
+  </div>
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">Source URL</label>
+      <input class="form-input" id="lead-source" placeholder="https://crunchbase.com/…">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Source Method</label>
+      <select class="form-select" id="lead-source-method">
+        <option value="manual">Manual</option>
+        <option value="google_boolean">Google Boolean Search</option>
+        <option value="linkedin">LinkedIn</option>
+        <option value="crunchbase">Crunchbase</option>
+        <option value="producthunt">Product Hunt</option>
+        <option value="twitter">Twitter/X</option>
+        <option value="other">Other</option>
+      </select>
+    </div>
+  </div>
+  <div class="form-group">
+    <label class="form-label">Notes</label>
+    <textarea class="form-textarea" id="lead-notes" placeholder="Why this lead? What triggered your interest?" style="min-height:70px"></textarea>
+  </div>
+  <div id="add-lead-status" style="display:none"></div>
+</div>
+<div class="modal-footer">
+  <button class="btn btn-secondary" onclick="Modal.close('${id}')">Cancel</button>
+  <button class="btn btn-primary" id="add-lead-submit">+ Add & Enrich Lead</button>
+</div>`;
+    Modal.open(id, html);
+
+    document.getElementById('add-lead-submit').addEventListener('click', async () => {
+      const domainId = document.getElementById('lead-domain-select').value;
+      const companyName = document.getElementById('lead-company-name').value.trim();
+      if (!companyName) { Toast.show('Company name is required.', 'error'); return; }
+
+      const domain = await DB.get('domains', domainId);
+      if (!domain?.score_card) { Toast.show('Domain has no score card. Evaluate it first.', 'error'); return; }
+
+      const btn = document.getElementById('add-lead-submit');
+      const statusEl = document.getElementById('add-lead-status');
+      btn.disabled = true;
+      btn.textContent = '⏳ Enriching…';
+      statusEl.style.display = 'block';
+      statusEl.innerHTML = `<div class="alert alert-info"><div class="spinner" style="display:inline-block;margin-right:8px"></div>AI enriching lead for ${escHtml(companyName)}…</div>`;
+
+      const formData = {
+        company_name: companyName,
+        company_website: document.getElementById('lead-company-website').value.trim(),
+        contact_name: document.getElementById('lead-contact-name').value.trim(),
+        contact_title: document.getElementById('lead-contact-title').value.trim(),
+        email_primary: document.getElementById('lead-email').value.trim(),
+        contact_linkedin: document.getElementById('lead-linkedin').value.trim(),
+        source_url: document.getElementById('lead-source').value.trim(),
+        source_method: document.getElementById('lead-source-method').value,
+        notes: document.getElementById('lead-notes').value.trim()
+      };
+
+      try {
+        const lead = await LeadEngine.addLeadManual(domain.id, formData, domain.score_card);
+        Modal.close(id);
+        Toast.show(`Lead added: ${lead.contact_name||companyName} — Priority: ${lead.priority} — Score: ${lead.total_lead_score}`, 'success');
+        await App.renderPage('leads');
+        App.updateBadges();
+      } catch (err) {
+        statusEl.innerHTML = `<div class="alert alert-danger">✗ ${escHtml(err.message)}</div>`;
+        btn.disabled = false;
+        btn.textContent = '+ Add & Enrich Lead';
+      }
+    });
+  },
+
+  async deleteLead(leadId) {
+    const lead = await DB.get('leads', leadId);
+    if (!lead) return;
+    Modal.confirm('Delete Lead', `Remove ${lead.contact_name || lead.company_name} from the pipeline?`, async () => {
+      await DB.delete('leads', leadId);
+      Toast.show('Lead deleted.', 'warning');
+      await App.renderPage('leads');
+      App.updateBadges();
+    }, true);
+  }
+};
+</script>
