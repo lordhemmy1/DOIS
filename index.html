@@ -1,0 +1,2399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DOIS v5.0 — Domain Outbound Intelligence System</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg-primary: #0a0a0f;
+  --bg-secondary: #111118;
+  --bg-card: #16161f;
+  --bg-hover: #1e1e2a;
+  --border: #2a2a3a;
+  --border-bright: #3a3a4f;
+  --text-primary: #e8e8f0;
+  --text-secondary: #9090a8;
+  --text-muted: #5a5a72;
+  --accent: #6c63ff;
+  --accent-hover: #7c73ff;
+  --accent-dim: #2a2650;
+  --green: #22c55e;
+  --green-dim: #14532d;
+  --red: #ef4444;
+  --red-dim: #450a0a;
+  --yellow: #eab308;
+  --yellow-dim: #422006;
+  --orange: #f97316;
+  --orange-dim: #431407;
+  --blue: #3b82f6;
+  --blue-dim: #1e3a5f;
+  --purple: #a855f7;
+  --purple-dim: #3b0764;
+  --cyan: #06b6d4;
+  --cyan-dim: #164e63;
+  --tier-sp: #ffd700;
+  --tier-s: #c084fc;
+  --tier-a: #60a5fa;
+  --tier-b: #94a3b8;
+  --tier-c: #ef4444;
+  --priority-high: #ef4444;
+  --priority-med: #eab308;
+  --priority-low: #3b82f6;
+  --sidebar-w: 220px;
+  --header-h: 56px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --shadow: 0 4px 24px rgba(0,0,0,0.4);
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  min-height: 100vh;
+  overflow-x: hidden;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* SCROLLBAR */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-primary); }
+::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+/* LAYOUT */
+#app { display: flex; min-height: 100vh; }
+
+#sidebar {
+  width: var(--sidebar-w);
+  background: var(--bg-secondary);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  top: 0; left: 0; bottom: 0;
+  z-index: 100;
+  overflow-y: auto;
+}
+
+#main {
+  margin-left: var(--sidebar-w);
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+#header {
+  height: var(--header-h);
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  gap: 16px;
+}
+
+#content {
+  flex: 1;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+/* SIDEBAR */
+.sidebar-logo {
+  padding: 20px 16px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.sidebar-logo .logo-text {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--accent);
+  letter-spacing: -0.5px;
+}
+.sidebar-logo .logo-sub {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-top: 2px;
+}
+
+.sidebar-section {
+  padding: 12px 8px 4px;
+}
+.sidebar-section-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  padding: 0 8px;
+  margin-bottom: 4px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  transition: all 0.15s;
+  margin-bottom: 2px;
+  border: none;
+  background: none;
+  width: 100%;
+  text-align: left;
+}
+.nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+.nav-item.active { background: var(--accent-dim); color: var(--accent); }
+.nav-item .nav-icon { font-size: 15px; width: 18px; text-align: center; flex-shrink: 0; }
+.nav-item .nav-badge {
+  margin-left: auto;
+  background: var(--accent);
+  color: white;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 10px;
+  min-width: 18px;
+  text-align: center;
+}
+
+.sidebar-llm-status {
+  margin-top: auto;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+}
+.llm-status-title {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+.llm-dot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+.llm-dot .dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.dot.active { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.dot.exhausted { background: var(--red); }
+.dot.idle { background: var(--text-muted); }
+.dot.primary { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+
+/* HEADER */
+.header-title { font-size: 16px; font-weight: 700; color: var(--text-primary); }
+.header-subtitle { font-size: 12px; color: var(--text-muted); }
+.header-spacer { flex: 1; }
+.header-actions { display: flex; align-items: center; gap: 8px; }
+
+/* BUTTONS */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  border: none;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  transition: all 0.15s;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.btn-primary { background: var(--accent); color: white; }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-secondary { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border); }
+.btn-secondary:hover { background: var(--bg-hover); border-color: var(--border-bright); }
+.btn-success { background: var(--green-dim); color: var(--green); border: 1px solid #166534; }
+.btn-success:hover { background: #166534; }
+.btn-danger { background: var(--red-dim); color: var(--red); border: 1px solid #7f1d1d; }
+.btn-danger:hover { background: #7f1d1d; }
+.btn-warning { background: var(--yellow-dim); color: var(--yellow); border: 1px solid #713f12; }
+.btn-sm { padding: 5px 10px; font-size: 12px; }
+.btn-xs { padding: 3px 8px; font-size: 11px; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* CARDS */
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+}
+.card-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 12px;
+}
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+/* KPI CARDS */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 14px;
+  margin-bottom: 24px;
+}
+.kpi-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px 20px;
+  position: relative;
+  overflow: hidden;
+}
+.kpi-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+}
+.kpi-card.accent::before { background: var(--accent); }
+.kpi-card.green::before { background: var(--green); }
+.kpi-card.yellow::before { background: var(--yellow); }
+.kpi-card.red::before { background: var(--red); }
+.kpi-card.purple::before { background: var(--purple); }
+.kpi-card.blue::before { background: var(--blue); }
+.kpi-card.cyan::before { background: var(--cyan); }
+.kpi-card.orange::before { background: var(--orange); }
+.kpi-label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+.kpi-value { font-size: 28px; font-weight: 800; color: var(--text-primary); line-height: 1; margin-bottom: 4px; }
+.kpi-sub { font-size: 11px; color: var(--text-secondary); }
+
+/* TIER BADGES */
+.tier-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+.tier-sp { background: rgba(255,215,0,0.15); color: var(--tier-sp); border: 1px solid rgba(255,215,0,0.3); }
+.tier-s  { background: rgba(192,132,252,0.15); color: var(--tier-s);  border: 1px solid rgba(192,132,252,0.3); }
+.tier-a  { background: rgba(96,165,250,0.15);  color: var(--tier-a);  border: 1px solid rgba(96,165,250,0.3); }
+.tier-b  { background: rgba(148,163,184,0.15); color: var(--tier-b);  border: 1px solid rgba(148,163,184,0.3); }
+.tier-c  { background: rgba(239,68,68,0.15);   color: var(--tier-c);  border: 1px solid rgba(239,68,68,0.3); }
+
+/* PRIORITY BADGES */
+.priority-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.priority-HIGH   { background: rgba(239,68,68,0.15);   color: var(--priority-high); border: 1px solid rgba(239,68,68,0.3); }
+.priority-MEDIUM { background: rgba(234,179,8,0.15);   color: var(--priority-med);  border: 1px solid rgba(234,179,8,0.3); }
+.priority-LOW    { background: rgba(59,130,246,0.15);  color: var(--priority-low);  border: 1px solid rgba(59,130,246,0.3); }
+.priority-DISQUALIFY { background: rgba(100,100,100,0.15); color: var(--text-muted); border: 1px solid var(--border); }
+
+/* STATUS BADGES */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.status-active       { background: rgba(34,197,94,0.15);  color: var(--green);  border: 1px solid rgba(34,197,94,0.3); }
+.status-passive      { background: rgba(59,130,246,0.15); color: var(--blue);   border: 1px solid rgba(59,130,246,0.3); }
+.status-paused       { background: rgba(234,179,8,0.15);  color: var(--yellow); border: 1px solid rgba(234,179,8,0.3); }
+.status-sold         { background: rgba(168,85,247,0.15); color: var(--purple); border: 1px solid rgba(168,85,247,0.3); }
+.status-archived     { background: rgba(100,100,100,0.15);color: var(--text-muted); border: 1px solid var(--border); }
+.status-not_contacted { background: rgba(100,100,100,0.1); color: var(--text-muted); border: 1px solid var(--border); font-size:11px; }
+.status-emailed      { background: rgba(59,130,246,0.15); color: var(--blue);   border: 1px solid rgba(59,130,246,0.3); font-size:11px; }
+.status-opened       { background: rgba(6,182,212,0.15);  color: var(--cyan);   border: 1px solid rgba(6,182,212,0.3); font-size:11px; }
+.status-replied      { background: rgba(34,197,94,0.15);  color: var(--green);  border: 1px solid rgba(34,197,94,0.3); font-size:11px; }
+.status-negotiating  { background: rgba(234,179,8,0.15);  color: var(--yellow); border: 1px solid rgba(234,179,8,0.3); font-size:11px; }
+.status-sold-lead    { background: rgba(168,85,247,0.15); color: var(--purple); border: 1px solid rgba(168,85,247,0.3); font-size:11px; }
+.status-dead         { background: rgba(239,68,68,0.15);  color: var(--red);    border: 1px solid rgba(239,68,68,0.3); font-size:11px; }
+
+/* TABLES */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+thead tr { border-bottom: 1px solid var(--border); }
+th {
+  text-align: left;
+  padding: 10px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: var(--bg-hover); }
+.table-actions { display: flex; gap: 6px; }
+
+/* FORMS */
+.form-group { margin-bottom: 16px; }
+.form-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.form-input, .form-select, .form-textarea {
+  width: 100%;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  font-size: 13px;
+  padding: 9px 12px;
+  transition: border-color 0.15s;
+  font-family: inherit;
+}
+.form-input:focus, .form-select:focus, .form-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.form-textarea { resize: vertical; min-height: 100px; line-height: 1.6; }
+.form-select option { background: var(--bg-card); }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.form-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+/* MODAL */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.75);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  backdrop-filter: blur(4px);
+}
+.modal {
+  background: var(--bg-card);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-lg);
+  width: 100%;
+  max-width: 720px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: var(--shadow);
+}
+.modal-lg { max-width: 900px; }
+.modal-xl { max-width: 1100px; }
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.modal-title { font-size: 16px; font-weight: 700; }
+.modal-close {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 20px;
+  cursor: pointer;
+  padding: 4px;
+  line-height: 1;
+  transition: color 0.15s;
+}
+.modal-close:hover { color: var(--text-primary); }
+.modal-body { padding: 24px; }
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+}
+
+/* TABS */
+.tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+.tab-btn {
+  padding: 10px 18px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+  margin-bottom: -1px;
+}
+.tab-btn:hover { color: var(--text-primary); }
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+/* SCORE CARD */
+.scorecard {
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  font-family: 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.scorecard .sc-title { color: var(--accent); font-weight: bold; font-size: 13px; }
+.scorecard .sc-pass { color: var(--green); }
+.scorecard .sc-fail { color: var(--red); }
+.scorecard .sc-warn { color: var(--yellow); }
+.scorecard .sc-val { color: var(--cyan); }
+
+/* PROGRESS BAR */
+.progress-bar-wrap {
+  background: var(--bg-primary);
+  border-radius: 4px;
+  height: 6px;
+  overflow: hidden;
+}
+.progress-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.4s;
+}
+
+/* PIPELINE KANBAN */
+.kanban-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.kanban-col {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+}
+.kanban-col-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.kanban-col-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+.kanban-col-count {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 8px;
+}
+.kanban-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.kanban-card:hover { border-color: var(--accent); }
+.kanban-card-name { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.kanban-card-company { font-size: 11px; color: var(--text-secondary); margin-bottom: 6px; }
+.kanban-card-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* ALERTS */
+.alert {
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.alert-info    { background: var(--blue-dim); border: 1px solid rgba(59,130,246,0.3); color: #93c5fd; }
+.alert-success { background: var(--green-dim); border: 1px solid rgba(34,197,94,0.3); color: #86efac; }
+.alert-warning { background: var(--yellow-dim); border: 1px solid rgba(234,179,8,0.3); color: #fde047; }
+.alert-danger  { background: var(--red-dim); border: 1px solid rgba(239,68,68,0.3); color: #fca5a5; }
+
+/* SECTION HEADERS */
+.section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.section-title { font-size: 18px; font-weight: 800; color: var(--text-primary); }
+.section-sub { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+
+/* GRID LAYOUTS */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+.grid-auto { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+
+/* SPINNER */
+.spinner {
+  width: 20px; height: 20px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  display: inline-block;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* LOADING OVERLAY */
+.loading-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(10,10,15,0.85);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-radius: var(--radius-lg);
+  z-index: 10;
+}
+.loading-text { font-size: 13px; color: var(--text-secondary); }
+
+/* TOAST */
+#toast-container {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.toast {
+  background: var(--bg-card);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  font-size: 13px;
+  color: var(--text-primary);
+  box-shadow: var(--shadow);
+  max-width: 360px;
+  animation: slideIn 0.25s ease;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.toast.success { border-left: 3px solid var(--green); }
+.toast.error   { border-left: 3px solid var(--red); }
+.toast.info    { border-left: 3px solid var(--accent); }
+.toast.warning { border-left: 3px solid var(--yellow); }
+@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes slideOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(100%); opacity: 0; } }
+
+/* DIVIDER */
+.divider { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+
+/* INLINE CODE */
+code {
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-family: 'Courier New', monospace;
+  font-size: 12px;
+  color: var(--cyan);
+}
+
+/* COLLAPSIBLE */
+.collapsible-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  padding: 12px 16px;
+  background: var(--bg-hover);
+  border-radius: var(--radius);
+  margin-bottom: 8px;
+  transition: background 0.15s;
+}
+.collapsible-header:hover { background: var(--bg-card); }
+.collapsible-title { font-size: 13px; font-weight: 700; }
+.collapsible-body { padding: 0 4px 8px; }
+
+/* ACTIVITY LOG */
+.activity-item {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.activity-item:last-child { border-bottom: none; }
+.activity-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-top: 5px;
+}
+.activity-content { flex: 1; }
+.activity-text { font-size: 13px; color: var(--text-primary); }
+.activity-meta { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+/* SEARCH AND FILTER BAR */
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.filter-bar .form-input { max-width: 240px; }
+.filter-bar .form-select { max-width: 160px; }
+
+/* EMPTY STATE */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  color: var(--text-muted);
+  text-align: center;
+}
+.empty-state-icon { font-size: 40px; margin-bottom: 12px; }
+.empty-state-title { font-size: 16px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px; }
+.empty-state-sub { font-size: 13px; max-width: 300px; }
+
+/* DOMAIN CARD IN MANAGER */
+.domain-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.15s;
+}
+.domain-card:hover { border-color: var(--border-bright); }
+.domain-card-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; }
+.domain-name { font-size: 18px; font-weight: 800; color: var(--text-primary); margin-bottom: 4px; }
+.domain-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.domain-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+.domain-stat { text-align: center; }
+.domain-stat-val { font-size: 20px; font-weight: 800; color: var(--text-primary); }
+.domain-stat-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase; }
+.domain-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* EMAIL TEMPLATE VIEWER */
+.email-block {
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.email-block-label { font-size: 10px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+.email-subject { font-size: 14px; font-weight: 700; color: var(--text-primary); margin-bottom: 8px; }
+.email-body { font-size: 13px; color: var(--text-secondary); line-height: 1.7; white-space: pre-wrap; }
+
+/* CHARTS CONTAINER */
+.chart-container { position: relative; height: 280px; }
+
+/* FOLLOW-UP TIMELINE */
+.followup-timeline { display: flex; flex-direction: column; gap: 12px; }
+.followup-item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  position: relative;
+}
+.followup-day {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  background: var(--accent-dim);
+  border: 2px solid var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.followup-content { flex: 1; padding-top: 4px; }
+.followup-subject { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.followup-preview { font-size: 12px; color: var(--text-secondary); }
+
+/* SCORE DISPLAY */
+.score-ring-wrap { display: flex; align-items: center; gap: 16px; }
+.score-ring {
+  width: 64px; height: 64px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 800;
+  border: 3px solid;
+  flex-shrink: 0;
+}
+.score-ring.high { border-color: var(--green); color: var(--green); background: var(--green-dim); }
+.score-ring.medium { border-color: var(--yellow); color: var(--yellow); background: var(--yellow-dim); }
+.score-ring.low { border-color: var(--red); color: var(--red); background: var(--red-dim); }
+
+/* ACTIVATION TERMINAL */
+.terminal {
+  background: #0a0a0a;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  font-family: 'Courier New', monospace;
+  font-size: 13px;
+  color: var(--green);
+  min-height: 120px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.terminal .t-prompt { color: var(--accent); }
+.terminal .t-output { color: var(--text-secondary); }
+.terminal .t-success { color: var(--green); }
+.terminal .t-error { color: var(--red); }
+.terminal .t-warn { color: var(--yellow); }
+.terminal .t-dim { color: var(--text-muted); }
+.terminal-input-wrap { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.terminal-input {
+  flex: 1;
+  background: #0a0a0a;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--green);
+  font-family: 'Courier New', monospace;
+  font-size: 13px;
+  padding: 8px 12px;
+}
+.terminal-input:focus { outline: none; border-color: var(--accent); }
+
+/* NOTIFICATION BADGE */
+.notification-badge {
+  position: absolute;
+  top: -4px; right: -4px;
+  width: 14px; height: 14px;
+  background: var(--red);
+  border-radius: 50%;
+  border: 2px solid var(--bg-secondary);
+  font-size: 8px;
+  font-weight: 800;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* RESPONSIVE */
+@media (max-width: 1024px) {
+  .grid-3 { grid-template-columns: 1fr 1fr; }
+  .form-row-3 { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 768px) {
+  :root { --sidebar-w: 0px; }
+  #sidebar { transform: translateX(-220px); transition: transform 0.3s; }
+  #sidebar.open { transform: translateX(0); width: 220px; }
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .form-row, .form-row-3 { grid-template-columns: 1fr; }
+  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+  #content { padding: 16px; }
+}
+
+/* UTILITY */
+.flex { display: flex; }
+.flex-col { flex-direction: column; }
+.items-center { align-items: center; }
+.justify-between { justify-content: space-between; }
+.gap-8 { gap: 8px; }
+.gap-12 { gap: 12px; }
+.gap-16 { gap: 16px; }
+.mt-8 { margin-top: 8px; }
+.mt-12 { margin-top: 12px; }
+.mt-16 { margin-top: 16px; }
+.mt-20 { margin-top: 20px; }
+.mb-8 { margin-bottom: 8px; }
+.mb-12 { margin-bottom: 12px; }
+.mb-16 { margin-bottom: 16px; }
+.mb-20 { margin-bottom: 20px; }
+.text-muted { color: var(--text-muted); }
+.text-secondary { color: var(--text-secondary); }
+.text-green { color: var(--green); }
+.text-red { color: var(--red); }
+.text-yellow { color: var(--yellow); }
+.text-accent { color: var(--accent); }
+.text-sm { font-size: 12px; }
+.text-xs { font-size: 11px; }
+.font-bold { font-weight: 700; }
+.font-black { font-weight: 800; }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.relative { position: relative; }
+.w-full { width: 100%; }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- SIDEBAR -->
+  <nav id="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-text">DOIS</div>
+      <div class="logo-sub">Domain Intelligence v5.0</div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-label">Main</div>
+      <button class="nav-item active" data-page="dashboard">
+        <span class="nav-icon">⬛</span> Dashboard
+        <span class="nav-badge" id="badge-alerts" style="display:none">0</span>
+      </button>
+      <button class="nav-item" data-page="domains">
+        <span class="nav-icon">🌐</span> Domain Manager
+      </button>
+      <button class="nav-item" data-page="leads">
+        <span class="nav-icon">👤</span> Lead Pipeline
+        <span class="nav-badge" id="badge-leads" style="display:none">0</span>
+      </button>
+      <button class="nav-item" data-page="outreach">
+        <span class="nav-icon">✉️</span> Outreach Center
+        <span class="nav-badge" id="badge-outreach" style="display:none">0</span>
+      </button>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-label">Intelligence</div>
+      <button class="nav-item" data-page="analytics">
+        <span class="nav-icon">📊</span> Analytics
+      </button>
+      <button class="nav-item" data-page="learning">
+        <span class="nav-icon">🧠</span> Learning Center
+      </button>
+      <button class="nav-item" data-page="settings">
+        <span class="nav-icon">⚙️</span> Settings
+      </button>
+    </div>
+
+    <div class="sidebar-llm-status">
+      <div class="llm-status-title">LLM Status</div>
+      <div class="llm-dot"><span class="dot" id="llm-dot-claude"></span> Claude <span style="margin-left:auto" id="llm-label-claude">—</span></div>
+      <div class="llm-dot"><span class="dot" id="llm-dot-gemini"></span> Gemini <span style="margin-left:auto" id="llm-label-gemini">—</span></div>
+      <div class="llm-dot"><span class="dot" id="llm-dot-deepseek"></span> DeepSeek <span style="margin-left:auto" id="llm-label-deepseek">—</span></div>
+      <div class="llm-dot"><span class="dot" id="llm-dot-chatgpt"></span> ChatGPT <span style="margin-left:auto" id="llm-label-chatgpt">—</span></div>
+      <div class="llm-dot"><span class="dot" id="llm-dot-grok"></span> Grok <span style="margin-left:auto" id="llm-label-grok">—</span></div>
+    </div>
+  </nav>
+
+  <!-- MAIN -->
+  <div id="main">
+    <header id="header">
+      <div>
+        <div class="header-title" id="header-title">Dashboard</div>
+        <div class="header-subtitle" id="header-subtitle">Domain Outbound Intelligence System</div>
+      </div>
+      <div class="header-spacer"></div>
+      <div class="header-actions">
+        <button class="btn btn-secondary btn-sm" id="btn-export-all">⬇ Export All</button>
+        <button class="btn btn-primary btn-sm" id="btn-activate">+ Add Domain</button>
+        <div style="position:relative">
+          <button class="btn btn-secondary btn-sm" id="btn-notifications">🔔</button>
+          <div class="notification-badge hidden" id="notification-count">0</div>
+        </div>
+      </div>
+    </header>
+
+    <main id="content">
+      <!-- Pages injected here -->
+    </main>
+  </div>
+</div>
+
+<!-- TOAST CONTAINER -->
+<div id="toast-container"></div>
+
+<!-- MODALS CONTAINER -->
+<div id="modals"></div>
+
+<script>
+// ============================================================
+// DOIS v5.0 — CORE APPLICATION
+// ============================================================
+
+'use strict';
+
+// ============================================================
+// SECTION A — CONSTANTS & CONFIG
+// ============================================================
+
+const DOIS_VERSION = '5.0';
+const DB_NAME = 'DOIS_v5';
+const DB_VERSION = 4;
+const LLM_MODELS = ['claude','gemini','deepseek','chatgpt','grok'];
+const LLM_PRIORITY = ['claude','gemini','deepseek','chatgpt','grok'];
+const MAX_DOMAINS = 5;
+const LLM_RESET_MS = 60 * 60 * 1000;
+const RESUME_CHECK_MS = 60 * 1000;
+const TIER_ORDER = ['S+','S','A','B','C'];
+
+const TIER_RESOURCE_ALLOC = { 'S+': 0.3, 'S': 0.3, 'A': 0.3, 'B': 0.1, 'C': 0 };
+
+const DAILY_SCHEDULE = [
+  { hour: 6,  label: 'Morning Evaluation Sprint' },
+  { hour: 7,  label: 'Lead Sourcing — HIGH Priority' },
+  { hour: 9,  label: 'Email Sending Window Opens' },
+  { hour: 11, label: 'Follow-up Check & Reply Analysis' },
+  { hour: 13, label: 'Afternoon Sourcing — A-Tier MEDIUM' },
+  { hour: 15, label: 'Second Email Window' },
+  { hour: 17, label: 'Reply Check & Manual Alerts' },
+  { hour: 18, label: 'Daily Summary' },
+  { hour: 20, label: 'Self-Learning Analysis' },
+  { hour: 22, label: 'Low-Power Monitoring Mode' }
+];
+
+const SCORE_CARD_PHASES = 12;
+
+const DEFAULT_SETTINGS = {
+  ownerEmail: '',
+  askPrices: { 'S+': 75000, 'S': 20000, 'A': 5000, 'B': 1000, 'C': 0 },
+  floorPrices: { 'S+': 25000, 'S': 8000, 'A': 2000, 'B': 500, 'C': 0 },
+  llmModels: { claude: true, gemini: true, deepseek: true, chatgpt: true, grok: true },
+  apiKeys: { gemini: '', deepseek: '', chatgpt: '', grok: '' },
+  scoringWeights: {
+    domain_fit: 10, funding: 10, decision_maker: 10, urgency: 10,
+    industry_growth: 10, company_stage: 10, personalization: 10, response_probability: 10
+  },
+  templateReplyRateThreshold: 0.15,
+  templateRetireThreshold: 0.03,
+  templateMinSends: 20,
+  dailyRoutineEnabled: false,
+  autoFollowUp: true
+};
+
+// ============================================================
+// SECTION B — INDEXEDDB LAYER
+// ============================================================
+
+const DB = {
+  db: null,
+  STORES: {
+    domains:     'domains',
+    leads:       'leads',
+    templates:   'templates',
+    settings:    'settings',
+    modelTracker:'modelTracker',
+    activity:    'activity',
+    learning:    'learning',
+    notifications:'notifications'
+  },
+
+  async init() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        const create = (name, opts, indexes) => {
+          if (!db.objectStoreNames.contains(name)) {
+            const store = db.createObjectStore(name, opts);
+            if (indexes) indexes.forEach(([k, o]) => store.createIndex(k, k, o || {}));
+            return store;
+          }
+          return e.target.transaction.objectStore(name);
+        };
+        create('domains',      { keyPath: 'id' }, [['domain',{unique:false}],['status',{}],['tier',{}]]);
+        create('leads',        { keyPath: 'lead_id' }, [['domain',{}],['priority',{}],['outreach_status',{}],['total_lead_score',{}]]);
+        create('templates',    { keyPath: 'template_id' }, [['domain_tier',{}],['tone',{}]]);
+        create('settings',     { keyPath: 'key' });
+        create('modelTracker', { keyPath: 'model' });
+        create('activity',     { keyPath: 'id', autoIncrement: true }, [['timestamp',{}],['domain',{}]]);
+        create('learning',     { keyPath: 'id', autoIncrement: true }, [['timestamp',{}]]);
+        create('notifications',{ keyPath: 'id', autoIncrement: true }, [['read',{}],['timestamp',{}]]);
+      };
+      req.onsuccess = (e) => { this.db = e.target.result; resolve(); };
+      req.onerror = (e) => reject(e.target.error);
+    });
+  },
+
+  async get(store, key) {
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(store, 'readonly');
+      const req = tx.objectStore(store).get(key);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  },
+
+  async getAll(store, indexName, query) {
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(store, 'readonly');
+      const os = tx.objectStore(store);
+      const req = indexName ? os.index(indexName).getAll(query) : os.getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  },
+
+  async put(store, data) {
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(store, 'readwrite');
+      const req = tx.objectStore(store).put(data);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  },
+
+  async delete(store, key) {
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(store, 'readwrite');
+      const req = tx.objectStore(store).delete(key);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  },
+
+  async count(store, indexName, query) {
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(store, 'readonly');
+      const os = tx.objectStore(store);
+      const req = indexName ? os.index(indexName).count(query) : os.count();
+      req.onsuccess = () => resolve(req.result || 0);
+      req.onerror = () => reject(req.error);
+    });
+  },
+
+  async getSetting(key) {
+    const rec = await this.get('settings', key);
+    return rec ? rec.value : undefined;
+  },
+
+  async setSetting(key, value) {
+    await this.put('settings', { key, value });
+  },
+
+  async getSettings() {
+    const all = await this.getAll('settings');
+    const out = Object.assign({}, DEFAULT_SETTINGS);
+    all.forEach(r => { if (r.key in out || true) out[r.key] = r.value; });
+    return out;
+  },
+
+  async logActivity(type, message, domain, meta) {
+    await this.put('activity', {
+      type, message, domain: domain || '',
+      meta: meta || {}, timestamp: Date.now()
+    });
+  },
+
+  async addNotification(event, domain, lead, actionRequired, detail) {
+    const n = {
+      event, domain: domain || '', lead: lead || null,
+      actionRequired: actionRequired || false,
+      detail: detail || '', timestamp: Date.now(), read: false
+    };
+    await this.put('notifications', n);
+    App.updateNotificationBadge();
+  }
+};
+
+// ============================================================
+// SECTION C — LLM MANAGER
+// ============================================================
+
+const LLMManager = {
+  tracker: {},
+
+  async init() {
+    for (const m of LLM_MODELS) {
+      const saved = await DB.get('modelTracker', m);
+      this.tracker[m] = saved || { model: m, callsThisHour: 0, lastReset: Date.now(), exhausted: false, errors: 0 };
+    }
+    this.scheduleReset();
+    this.renderStatus();
+  },
+
+  scheduleReset() {
+    setInterval(async () => {
+      const now = Date.now();
+      for (const m of LLM_MODELS) {
+        const t = this.tracker[m];
+        if (now - t.lastReset >= LLM_RESET_MS) {
+          t.callsThisHour = 0;
+          t.lastReset = now;
+          t.exhausted = false;
+          t.errors = 0;
+          await DB.put('modelTracker', t);
+        }
+      }
+      this.renderStatus();
+    }, RESUME_CHECK_MS);
+  },
+
+  getActiveModel() {
+    for (const m of LLM_PRIORITY) {
+      const t = this.tracker[m];
+      if (!t.exhausted) return m;
+    }
+    return null;
+  },
+
+  allExhausted() {
+    return LLM_PRIORITY.every(m => this.tracker[m].exhausted);
+  },
+
+  async markExhausted(model) {
+    this.tracker[model].exhausted = true;
+    this.tracker[model].errors++;
+    await DB.put('modelTracker', this.tracker[model]);
+    this.renderStatus();
+  },
+
+  async recordCall(model) {
+    this.tracker[model].callsThisHour++;
+    await DB.put('modelTracker', this.tracker[model]);
+  },
+
+  renderStatus() {
+    for (const m of LLM_MODELS) {
+      const t = this.tracker[m];
+      const dot = document.getElementById(`llm-dot-${m}`);
+      const label = document.getElementById(`llm-label-${m}`);
+      if (!dot || !label) continue;
+      const active = this.getActiveModel() === m;
+      dot.className = 'dot ' + (t.exhausted ? 'exhausted' : active ? 'primary' : 'active');
+      label.textContent = t.exhausted ? 'Exhausted' : active ? 'Primary' : 'Ready';
+    }
+  },
+
+  async callClaude(messages, systemPrompt) {
+    const settings = await DB.getSettings();
+    const body = {
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 1000,
+      messages: messages
+    };
+    if (systemPrompt) body.system = systemPrompt;
+
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+
+    if (res.status === 529 || res.status === 429) {
+      throw new Error('rate_limit');
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error?.message || `HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    const text = (data.content || []).map(b => b.text || '').join('');
+    return text;
+  },
+
+  async callExternalLLM(model, messages, systemPrompt) {
+    const settings = await DB.getSettings();
+    const key = settings.apiKeys?.[model] || '';
+    if (!key) throw new Error('no_api_key');
+
+    if (model === 'gemini') {
+      const prompt = (systemPrompt ? systemPrompt + '\n\n' : '') +
+        messages.map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`).join('\n');
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${key}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+      });
+      if (res.status === 429) throw new Error('rate_limit');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    }
+
+    if (model === 'deepseek') {
+      const res = await fetch('https://api.deepseek.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+        body: JSON.stringify({ model: 'deepseek-chat', messages, max_tokens: 1000 })
+      });
+      if (res.status === 429) throw new Error('rate_limit');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      return data.choices?.[0]?.message?.content || '';
+    }
+
+    if (model === 'chatgpt') {
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+        body: JSON.stringify({ model: 'gpt-4o-mini', messages, max_tokens: 1000 })
+      });
+      if (res.status === 429) throw new Error('rate_limit');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      return data.choices?.[0]?.message?.content || '';
+    }
+
+    if (model === 'grok') {
+      const res = await fetch('https://api.x.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+        body: JSON.stringify({ model: 'grok-beta', messages, max_tokens: 1000 })
+      });
+      if (res.status === 429) throw new Error('rate_limit');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      return data.choices?.[0]?.message?.content || '';
+    }
+
+    throw new Error('unsupported_model');
+  },
+
+  async call(messages, systemPrompt, retries) {
+    retries = retries === undefined ? 0 : retries;
+    const model = this.getActiveModel();
+    if (!model) {
+      await DB.logActivity('system', 'All LLMs exhausted. Pipeline paused.', '');
+      await DB.addNotification('All LLMs Exhausted', '', null, true, 'All LLMs rate-limited. Will auto-resume in 60 min.');
+      Toast.show('All LLMs exhausted. System paused. Will resume in 60 min.', 'warning');
+      throw new Error('all_exhausted');
+    }
+
+    try {
+      let result;
+      if (model === 'claude') {
+        result = await this.callClaude(messages, systemPrompt);
+      } else {
+        result = await this.callExternalLLM(model, messages, systemPrompt);
+      }
+      await this.recordCall(model);
+      return { text: result, model };
+    } catch (err) {
+      if (err.message === 'rate_limit' || err.message === 'no_api_key') {
+        await this.markExhausted(model);
+        if (retries < 4) {
+          return this.call(messages, systemPrompt, retries + 1);
+        }
+        throw new Error('all_exhausted');
+      }
+      throw err;
+    }
+  }
+};
+
+// ============================================================
+// SECTION D — DOMAIN EVALUATOR (ALL 12 PHASES)
+// ============================================================
+
+const DomainEvaluator = {
+
+  async evaluate(domainStr, askPrice) {
+    const keyword = domainStr.replace(/\.(com|io|ai|co|net|org|app|dev|xyz|tech)$/i, '').toLowerCase();
+    const tld = (domainStr.match(/\.([a-z]+)$/i) || ['','.com'])[0].toLowerCase();
+    const tldClean = tld.replace('.', '');
+
+    const systemPrompt = `You are DOIS — Domain Outbound Intelligence System v5.0, an elite domain brokerage evaluation engine. You evaluate domains with brutal honesty and reject aggressively. Most domains never sell. Your evaluations must be realistic, specific, and free of flattery. Always output structured data exactly as requested.`;
+
+    const prompt = `Evaluate the domain: ${domainStr}
+Asking price: $${askPrice || 0}
+
+Run ALL 12 phases of the DOIS Domain Score Card v5.0. Be brutally honest. Reject aggressively. Most domains never sell.
+
+Return ONLY a valid JSON object with this exact structure — no markdown, no preamble, no backticks:
+
+{
+  "domain": "${domainStr}",
+  "keyword": "${keyword}",
+  "tld": "${tldClean}",
+  "tld_tier": <1-4>,
+  "phase1": {
+    "length": <number>,
+    "spelling_clear": <true/false>,
+    "pronounceable": <true/false>,
+    "no_hyphens": <true/false>,
+    "no_numbers": <true/false>,
+    "result": "<PASS-CLEAN|PASS-FLAGGED|REJECT>",
+    "reject_reason": "<reason if rejected, else null>"
+  },
+  "brand_adoption": {
+    "instant_meaning": <0-2>,
+    "phonetic_clarity": <0-2>,
+    "word_flow": <0-2>,
+    "root_legitimacy": <0-2>,
+    "voice_ai_clarity": <0-2>,
+    "total": <0-10>,
+    "interpretation": "<Elite|Strong|Weak|REJECT>"
+  },
+  "founder_test": {
+    "ted_stage": <true/false>,
+    "vc_meeting": <true/false>,
+    "company_not_feature": <true/false>,
+    "result": "<PASS|BORDERLINE|FAIL>"
+  },
+  "outbound_pressure": {
+    "buyers_count": <number>,
+    "has_budget": <true/false>,
+    "clear_premium_reason": <true/false>,
+    "result": "<STRONG|MEDIUM|WEAK>"
+  },
+  "replacement_risk": {
+    "synonyms_count": <number>,
+    "easy_prefix_suffix": <true/false>,
+    "competing_names": <true/false>,
+    "result": "<LOW|MEDIUM|HIGH>"
+  },
+  "category_fit": {
+    "category": "<category description>",
+    "result": "<SHARP|BROAD|VAGUE>"
+  },
+  "naming_pattern": {
+    "feels_modern": <true/false>,
+    "over_descriptive": <true/false>,
+    "dated_signals": <true/false>,
+    "result": "<MODERN|ACCEPTABLE|OUTDATED>"
+  },
+  "lexical_velocity": {
+    "memorability": <0-3>,
+    "simplicity": <0-3>,
+    "phonetic_flow": <0-3>,
+    "brand_elasticity": <0-3>,
+    "global_usability": <0-2>,
+    "voice_clarity": <0-3>,
+    "tld_modifier": <number>,
+    "total": <0-20>,
+    "interpretation": "<Exceptional|Strong|Average|Weak>"
+  },
+  "buyer_intelligence": {
+    "primary_buyer_type": "<seed-stage|Series A/B|Enterprise|SaaS|Crypto/Web3|Agency>",
+    "buyer_description": "<one sentence describing most likely buyer>",
+    "budget_signal": "<STRONG|MODERATE|WEAK>",
+    "time_to_sale": "<FAST|MEDIUM|SLOW>"
+  },
+  "valuation": {
+    "wholesale": <number>,
+    "retail": <number>,
+    "best_case": <number>,
+    "recommended_ask": <number>,
+    "recommended_floor": <number>
+  },
+  "final_tier": "<S+|S|A|B|C>",
+  "rejection_risks": ["<risk1>","<risk2>","<risk3>"],
+  "strengths": ["<s1>","<s2>","<s3>"],
+  "weaknesses": ["<w1>","<w2>","<w3>"],
+  "one_line_verdict": "<single honest sentence>",
+  "market_velocity": "<Hot|Warm|Cold>",
+  "active_outreach": <true/false>,
+  "active_outreach_reason": "<reason if false>"
+}`;
+
+    try {
+      const { text, model } = await LLMManager.call(
+        [{ role: 'user', content: prompt }],
+        systemPrompt
+      );
+      let parsed;
+      try {
+        const clean = text.replace(/```json|```/g, '').trim();
+        parsed = JSON.parse(clean);
+      } catch (e) {
+        const match = text.match(/\{[\s\S]+\}/);
+        if (match) parsed = JSON.parse(match[0]);
+        else throw new Error('Invalid JSON from LLM');
+      }
+      parsed.llm_used = model;
+      parsed.evaluated_at = Date.now();
+      parsed.ask_price = askPrice || 0;
+      return parsed;
+    } catch (err) {
+      if (err.message === 'all_exhausted') throw err;
+      throw new Error('Evaluation failed: ' + err.message);
+    }
+  },
+
+  formatScoreCard(sc) {
+    if (!sc) return 'No score card available.';
+    const tier = sc.final_tier || 'C';
+    const p1 = sc.phase1 || {};
+    const ba = sc.brand_adoption || {};
+    const ft = sc.founder_test || {};
+    const op = sc.outbound_pressure || {};
+    const rr = sc.replacement_risk || {};
+    const cf = sc.category_fit || {};
+    const np = sc.naming_pattern || {};
+    const lv = sc.lexical_velocity || {};
+    const bi = sc.buyer_intelligence || {};
+    const v  = sc.valuation || {};
+
+    return `DOMAIN SCORE CARD v5.0
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Domain:               ${sc.domain || '—'}
+TLD Tier:             ${sc.tld_tier || '—'}
+Evaluated By:         ${sc.llm_used || 'claude'}
+
+PHASE 1 — MECHANICAL SCREEN
+Mechanical Screen:    ${p1.result || '—'}${p1.reject_reason ? '\nReject Reason:        ' + p1.reject_reason : ''}
+
+PHASE 2 — BRAND ADOPTION SCORE
+  Instant Meaning:    ${ba.instant_meaning}/2
+  Phonetic Clarity:   ${ba.phonetic_clarity}/2
+  Word Flow:          ${ba.word_flow}/2
+  Root Legitimacy:    ${ba.root_legitimacy}/2
+  Voice/AI Clarity:   ${ba.voice_ai_clarity}/2
+Brand Adoption Score: ${ba.total}/10 — ${ba.interpretation}
+
+PHASE 3 — FOUNDER TEST
+Founder Test:         ${ft.result || '—'}
+
+PHASE 4 — OUTBOUND PRESSURE
+Outbound Pressure:    ${op.result || '—'} (est. ${op.buyers_count || 0}+ buyers)
+
+PHASE 5 — REPLACEMENT RISK
+Replacement Risk:     ${rr.result || '—'}
+
+PHASE 6 — CATEGORY FIT
+Category Fit:         ${cf.result || '—'} — ${cf.category || ''}
+
+PHASE 7 — NAMING PATTERN
+Naming Pattern:       ${np.result || '—'}
+
+PHASE 8 — LEXICAL VELOCITY
+  Memorability:       ${lv.memorability}/3
+  Simplicity:         ${lv.simplicity}/3
+  Phonetic Flow:      ${lv.phonetic_flow}/3
+  Brand Elasticity:   ${lv.brand_elasticity}/3
+  Global Usability:   ${lv.global_usability}/2
+  Voice Clarity:      ${lv.voice_clarity}/3
+  TLD Modifier:       ${lv.tld_modifier >= 0 ? '+' : ''}${lv.tld_modifier}
+Lexical Velocity:     ${lv.total}/20 — ${lv.interpretation}
+
+PHASE 9 — BUYER INTELLIGENCE
+Primary Buyer Type:   ${bi.buyer_description || bi.primary_buyer_type || '—'}
+Budget Signal:        ${bi.budget_signal || '—'}
+Time to Sale:         ${bi.time_to_sale || '—'}
+
+PHASE 10 — VALUATION
+Wholesale Value:      $${(v.wholesale || 0).toLocaleString()}
+Retail Value:         $${(v.retail || 0).toLocaleString()}
+Best-Case Value:      $${(v.best_case || 0).toLocaleString()}
+Recommended Ask:      $${(v.recommended_ask || 0).toLocaleString()}
+Recommended Floor:    $${(v.recommended_floor || 0).toLocaleString()}
+
+PHASE 11 — FINAL TIER
+Final Tier:           ${tier}
+
+PHASE 12 — REJECTION SIMULATION
+${(sc.rejection_risks || []).map(r => '⚠ ' + r).join('\n')}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STRENGTHS
+${(sc.strengths || []).map(s => '✓ ' + s).join('\n')}
+
+WEAKNESSES
+${(sc.weaknesses || []).map(w => '✗ ' + w).join('\n')}
+
+One-Line Verdict:     ${sc.one_line_verdict || '—'}
+Market Velocity:      ${sc.market_velocity || '—'}
+Active Outreach:      ${sc.active_outreach ? 'YES' : 'NO'}${!sc.active_outreach && sc.active_outreach_reason ? ' — ' + sc.active_outreach_reason : ''}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
+  },
+
+  generateBooleanStrings(keyword, domain) {
+    const k = keyword;
+    return [
+      `"${k}" site:crunchbase.com "Series A" OR "seed"`,
+      `"${k}" site:linkedin.com/company`,
+      `"${k} AI" OR "${k} tech" site:angel.co`,
+      `"${k}" "we are hiring" site:linkedin.com`,
+      `"${k}" startup site:producthunt.com`,
+      `intitle:"${k}" site:pitchbook.com`,
+      `"${k}" CEO OR Founder OR CMO site:linkedin.com`,
+      `"founder" "${k}" email "@gmail.com" OR "@yahoo.com" site:twitter.com`,
+      `"CEO ${k}" "contact" OR "email" site:crunchbase.com`,
+      `"@${k}" site:twitter.com founder OR CEO`,
+      `"${k}" "raised" OR "funding" OR "investment" site:techcrunch.com`,
+      `"${k}" "seed round" OR "pre-seed" site:venturebeat.com`,
+      `"${k}" site:tracxn.com`,
+      `"${k} raises" site:businesswire.com OR site:prnewswire.com`,
+      `"${domain}" email filetype:pdf OR filetype:txt`,
+      `"${k}" "info@" OR "hello@" OR "contact@"`,
+      `site:linkedin.com/in "${k} founder"`,
+      `site:linkedin.com/in "${k} CEO"`,
+      `site:linkedin.com/in "head of brand" "${k}"`,
+      `"${k}" competitors site:g2.com OR site:capterra.com`,
+      `"${k}" "top companies" OR "leading companies" site:forbes.com`,
+      `"${k} startup" site:ycombinator.com OR site:techstars.com`,
+      `"${k}.com" "sold for" site:namebio.com OR site:dnjournal.com`,
+      `"${k}" domain acquisition site:techcrunch.com OR site:businesswire.com`,
+      `"${k}" rebrand OR "new domain" site:businesswire.com OR site:prnewswire.com`,
+      `"${k}" "trademark" site:tsdr.uspto.gov`,
+      `"${k}" brand OR branding "domain" site:reddit.com/r/entrepreneur`,
+      `"${k}" "domain problem" OR "domain squatter" OR "domain upgrade"`,
+      `"${k}" "Series B" OR "Series C" site:techcrunch.com`,
+      `"${k}" "looking for" OR "need" site:reddit.com OR site:news.ycombinator.com`
+    ];
+  },
+
+  async generateBuyerArchetypes(scoreCard) {
+    if (!scoreCard.active_outreach) return [];
+    const systemPrompt = `You are DOIS, a domain sales intelligence engine. Generate precise buyer archetypes for domain sales outreach. Return only valid JSON.`;
+    const prompt = `Generate 5 buyer archetypes for the domain: ${scoreCard.domain}
+
+Score Card context:
+- Tier: ${scoreCard.final_tier}
+- Category: ${scoreCard.category_fit?.category}
+- Primary buyer: ${scoreCard.buyer_intelligence?.buyer_description}
+- Brand adoption: ${scoreCard.brand_adoption?.total}/10
+- One-line verdict: ${scoreCard.one_line_verdict}
+
+Return ONLY a JSON array of exactly 5 objects, no markdown:
+[
+  {
+    "stage": "<pre-seed|seed|Series A-C|growth|enterprise>",
+    "title": "<CEO|CMO|Head of Brand|Founder|VP Marketing>",
+    "why_need": "<why they need this domain>",
+    "budget_range": "<$X–$Y>",
+    "pain_point": "<pain point this domain solves>",
+    "buy_now_reason": "<why they would buy NOW>"
+  }
+]`;
+
+    try {
+      const { text } = await LLMManager.call([{ role: 'user', content: prompt }], systemPrompt);
+      const clean = text.replace(/```json|```/g, '').trim();
+      const match = clean.match(/\[[\s\S]+\]/);
+      if (match) return JSON.parse(match[0]);
+      return JSON.parse(clean);
+    } catch {
+      return [];
+    }
+  }
+};
+
+// ============================================================
+// SECTION E — LEAD ENGINE
+// ============================================================
+
+const LeadEngine = {
+
+  async enrichLead(rawLead, scoreCard) {
+    const systemPrompt = `You are a domain sales intelligence analyst. Reason from public knowledge only. Be specific and realistic. Return only valid JSON.`;
+
+    const prompt = `Enrich this domain sales lead:
+
+Company: ${rawLead.company_name}
+Person: ${rawLead.contact_name || 'Unknown'}
+Title: ${rawLead.contact_title || 'Unknown'}
+Source URL: ${rawLead.source_url || ''}
+Domain keyword: ${scoreCard.keyword}
+Domain: ${scoreCard.domain}
+Domain tier: ${scoreCard.final_tier}
+
+Return ONLY a JSON object, no markdown:
+{
+  "company_size": "<estimate e.g. 1-10, 11-50, 51-200, 201-500, 500+>",
+  "funding_status": "<bootstrapped|pre-seed|seed|Series A|Series B|Series C|growth|enterprise>",
+  "funding_amount": "<estimated amount or unknown>",
+  "primary_product": "<description>",
+  "company_hq": "<City, Country>",
+  "estimated_revenue": "<range>",
+  "tech_stack_signals": "<if known>",
+  "key_competitors": ["<comp1>","<comp2>"],
+  "decision_maker_authority": "<sole|committee|board>",
+  "communication_style": "<formal|casual|data-driven>",
+  "linkedin_url": "linkedin.com/in/<firstname-lastname>",
+  "twitter_handle": "@<handle>",
+  "email_formats": [
+    "<first>@<companydomain>.com",
+    "<first>.<last>@<companydomain>.com",
+    "<f><last>@<companydomain>.com"
+  ],
+  "email_primary": "<most likely email>",
+  "pain_points": "<why this company needs ${scoreCard.domain} specifically>",
+  "urgency_for_domain": <1-10>,
+  "funding_signals": "<public funding data>",
+  "in_growth_phase": <true/false>,
+  "has_budget_above_5k": <true/false>,
+  "personalization_hooks": [
+    "<specific hook 1>",
+    "<specific hook 2>",
+    "<specific hook 3>"
+  ],
+  "tone_recommendation": "<urgent|consultative|FOMO|ROI-focused>",
+  "best_send_day": "<Monday-Friday>",
+  "best_send_time": "<time>",
+  "subject_line_suggestion": "<subject>",
+  "domain_fit_score": <1-10>,
+  "budget_probability": <1-10>,
+  "decision_speed": <1-10>,
+  "total_lead_score": <0-100>,
+  "priority": "<HIGH|MEDIUM|LOW|DISQUALIFY>"
+}`;
+
+    try {
+      const { text, model } = await LLMManager.call([{ role: 'user', content: prompt }], systemPrompt);
+      const clean = text.replace(/```json|```/g, '').trim();
+      const match = clean.match(/\{[\s\S]+\}/);
+      const parsed = JSON.parse(match ? match[0] : clean);
+      return { ...parsed, llm_used: model };
+    } catch (err) {
+      return {
+        priority: 'LOW',
+        domain_fit_score: 1,
+        budget_probability: 1,
+        decision_speed: 1,
+        total_lead_score: 10,
+        llm_used: 'error',
+        pain_points: 'Enrichment failed',
+        personalization_hooks: [],
+        email_formats: [],
+        email_primary: ''
+      };
+    }
+  },
+
+  calculateLeadScore(enriched, scoreCard, settings) {
+    const weights = settings.scoringWeights || DEFAULT_SETTINGS.scoringWeights;
+    const totalWeight = Object.values(weights).reduce((a, b) => a + b, 0);
+
+    const fundingMap = { bootstrapped: 4, 'pre-seed': 5, seed: 7, 'Series A': 10, 'Series B': 10, 'Series C': 10, growth: 9, enterprise: 8 };
+    const d1 = Math.min(10, enriched.domain_fit_score || 1);
+    const d2 = Math.min(10, fundingMap[enriched.funding_status] || 4);
+    const d3 = enriched.decision_maker_authority === 'sole' ? 10 : enriched.decision_maker_authority === 'committee' ? 7 : 4;
+    const d4 = Math.min(10, enriched.urgency_for_domain || 1);
+    const d5 = 7;
+    const d6 = 7;
+    const d7 = enriched.personalization_hooks?.length >= 3 ? 10 : enriched.personalization_hooks?.length >= 2 ? 7 : 4;
+    const d8 = enriched.email_primary ? 7 : 4;
+
+    const dims = [
+      d1 * weights.domain_fit,
+      d2 * weights.funding,
+      d3 * weights.decision_maker,
+      d4 * weights.urgency,
+      d5 * weights.industry_growth,
+      d6 * weights.company_stage,
+      d7 * weights.personalization,
+      d8 * weights.response_probability
+    ];
+
+    let rawScore = dims.reduce((a, b) => a + b, 0) / totalWeight;
+
+    const tierCap = { 'S+': 100, 'S': 100, 'A': 74, 'B': 49, 'C': 0 };
+    const cap = tierCap[scoreCard.final_tier] || 49;
+    rawScore = Math.min(cap, rawScore);
+
+    let priority;
+    if (rawScore >= 75) priority = 'HIGH';
+    else if (rawScore >= 50) priority = 'MEDIUM';
+    else if (rawScore >= 25) priority = 'LOW';
+    else priority = 'DISQUALIFY';
+
+    if (scoreCard.final_tier === 'A' && enriched.domain_fit_score >= 9 && (scoreCard.outbound_pressure?.result === 'STRONG')) {
+      if (priority === 'LOW') priority = 'MEDIUM';
+    }
+    if (scoreCard.final_tier === 'B') priority = 'LOW';
+    if (scoreCard.final_tier === 'C') priority = 'DISQUALIFY';
+
+    return { total_lead_score: Math.round(rawScore), priority };
+  },
+
+  async addLeadManual(domainId, formData, scoreCard) {
+    const settings = await DB.getSettings();
+    const enriched = await this.enrichLead(formData, scoreCard);
+    const scored = this.calculateLeadScore(enriched, scoreCard, settings);
+
+    const lead = {
+      lead_id: generateUUID(),
+      domain: scoreCard.domain,
+      domain_id: domainId,
+      domain_tier: scoreCard.final_tier,
+      company_name: formData.company_name || '',
+      company_website: formData.company_website || '',
+      company_size: enriched.company_size || formData.company_size || '',
+      company_hq: enriched.company_hq || formData.company_hq || '',
+      funding_status: enriched.funding_status || formData.funding_status || '',
+      funding_amount: enriched.funding_amount || '',
+      funding_source_url: formData.funding_source_url || '',
+      contact_name: formData.contact_name || '',
+      contact_title: formData.contact_title || '',
+      contact_linkedin: enriched.linkedin_url || formData.contact_linkedin || '',
+      contact_twitter: enriched.twitter_handle || formData.contact_twitter || '',
+      contact_github: formData.contact_github || '',
+      contact_personal_site: formData.contact_personal_site || '',
+      email_primary: enriched.email_primary || formData.email_primary || '',
+      email_alternatives: JSON.stringify(enriched.email_formats || []),
+      pain_points: enriched.pain_points || '',
+      personalization_hooks: JSON.stringify(enriched.personalization_hooks || []),
+      domain_fit_score: enriched.domain_fit_score || 1,
+      budget_probability: enriched.budget_probability || 1,
+      decision_speed: enriched.decision_speed || 1,
+      total_lead_score: scored.total_lead_score,
+      priority: scored.priority,
+      source_url: formData.source_url || '',
+      source_method: formData.source_method || 'manual',
+      llm_used: enriched.llm_used || 'claude',
+      date_found: Date.now(),
+      outreach_status: 'not_contacted',
+      email_subject: '',
+      email_body: '',
+      email_sent_at: null,
+      email_opened_at: null,
+      reply_received_at: null,
+      reply_content: '',
+      manual_intervention: false,
+      notes: formData.notes || '',
+      follow_up_count: 0,
+      next_follow_up_date: null,
+      outcome: 'pending',
+      sale_price: null,
+      self_learning_tags: '{}',
+      email_sequence: null,
+      tone_recommendation: enriched.tone_recommendation || 'consultative'
+    };
+
+    await DB.put('leads', lead);
+    await DB.logActivity('lead_added', `Lead added: ${lead.contact_name} @ ${lead.company_name} (${lead.priority})`, scoreCard.domain, { lead_id: lead.lead_id });
+
+    if (lead.priority === 'HIGH') {
+      await DB.addNotification('New HIGH Priority Lead', scoreCard.domain, { name: lead.contact_name, company: lead.company_name, score: lead.total_lead_score }, true, `Lead score: ${lead.total_lead_score}`);
+    }
+    return lead;
+  },
+
+  async generateEmailSequence(lead, scoreCard) {
+    const settings = await DB.getSettings();
+    const systemPrompt = `You are an elite domain broker with 15 years of experience. Write compelling, personalized cold outreach emails. Return only valid JSON.`;
+
+    const hooks = (() => { try { return JSON.parse(lead.personalization_hooks || '[]'); } catch { return []; } })();
+
+    const prompt = `Write a domain sales email sequence to sell ${scoreCard.domain} to ${lead.contact_name || 'the founder'}, ${lead.contact_title || 'decision maker'} at ${lead.company_name}.
+
+Domain: ${scoreCard.domain}
+Domain tier: ${scoreCard.final_tier}
+Asking price: $${(scoreCard.valuation?.recommended_ask || scoreCard.ask_price || 0).toLocaleString()}
+One-line verdict: ${scoreCard.one_line_verdict}
+
+Buyer context:
+- Company: ${lead.company_name} — ${lead.pain_points || 'seeking brand upgrade'}
+- Personalization hooks: ${hooks.join('; ')}
+- Funding status: ${lead.funding_status || 'unknown'}
+- Lead priority: ${lead.priority}
+- Rejection risks to address: ${(scoreCard.rejection_risks || []).join('; ')}
+- Tone: ${lead.tone_recommendation || 'consultative'}
+
+Requirements:
+- Subject: max 8 words, curiosity + relevance, zero spam triggers
+- Opening: hyper-personalized, reference something real and specific
+- Body: 4-6 sentences max, value-first, identity-forward
+- Address one rejection risk subtly
+- One scarcity/urgency signal (truthful)
+- CTA: one clear ask
+- PS: powerful credibility or FOMO hook
+
+Return ONLY valid JSON, no markdown:
+{
+  "subject": "",
+  "body": "",
+  "followup_1": { "subject": "", "body": "", "send_day": 3 },
+  "followup_2": { "subject": "", "body": "", "send_day": 7 },
+  "followup_3": { "subject": "", "body": "", "send_day": 14 }
+}`;
+
+    const { text, model } = await LLMManager.call([{ role: 'user', content: prompt }], systemPrompt);
+    const clean = text.replace(/```json|```/g, '').trim();
+    const match = clean.match(/\{[\s\S]+\}/);
+    const parsed = JSON.parse(match ? match[0] : clean);
+    parsed.llm_used = model;
+    return parsed;
+  },
+
+  async analyzeReply(lead, scoreCard, replyContent) {
+    const systemPrompt = `You are a domain sales negotiation expert. Analyze prospect replies and advise on response strategy. Return only valid JSON.`;
+
+    const prompt = `A prospect replied to a domain sales email. Analyze and advise:
+
+Domain: ${scoreCard.domain}
+Domain tier: ${scoreCard.final_tier}
+Our email subject: ${lead.email_subject}
+Their reply: ${replyContent}
+Score Card verdict: ${scoreCard.one_line_verdict}
+Recommended ask: $${(scoreCard.valuation?.recommended_ask || 0).toLocaleString()}
+Recommended floor: $${(scoreCard.valuation?.recommended_floor || 0).toLocaleString()}
+
+Return ONLY valid JSON:
+{
+  "sentiment": "<Interested|Neutral|Negative|Confused>",
+  "intent": "<Ready to buy|Needs more info|Price objection|Wrong person|Refer elsewhere>",
+  "response_strategy": ["<point1>","<point2>","<point3>"],
+  "suggested_reply": "<draft reply for human to edit>",
+  "negotiation_floor": <number>,
+  "negotiation_max_concession": "<guidance>",
+  "red_flags": ["<flag1>","<flag2>"],
+  "close_probability_30d": <0-100>,
+  "close_probability_reasoning": "<reasoning>"
+}`;
+
+    const { text, model } = await LLMManager.call([{ role: 'user', content: prompt }], systemPrompt);
+    const clean = text.replace(/```json|```/g, '').trim();
+    const match = clean.match(/\{[\s\S]+\}/);
+    const parsed = JSON.parse(match ? match[0] : clean);
+    parsed.llm_used = model;
+    return parsed;
+  }
+};
+
+// ============================================================
+// SECTION F — TEMPLATE MANAGER
+// ============================================================
+
+const TemplateManager = {
+  async saveTemplate(template) {
+    const id = template.template_id || generateUUID();
+    const rec = {
+      template_id: id,
+      domain_tier: template.domain_tier || 'A',
+      industry: template.industry || 'general',
+      tone: template.tone || 'consultative',
+      buyer_persona: template.buyer_persona || 'founder',
+      subject: template.subject || '',
+      body: template.body || '',
+      followup_1: template.followup_1 || null,
+      followup_2: template.followup_2 || null,
+      followup_3: template.followup_3 || null,
+      sends: template.sends || 0,
+      opens: template.opens || 0,
+      replies: template.replies || 0,
+      conversions: template.conversions || 0,
+      reply_rate: template.reply_rate || 0,
+      conversion_rate: template.conversion_rate || 0,
+      retired: template.retired || false,
+      created_at: template.created_at || Date.now(),
+      updated_at: Date.now(),
+      llm_used: template.llm_used || 'claude'
+    };
+    await DB.put('templates', rec);
+    return rec;
+  },
+
+  async getAllTemplates() {
+    return await DB.getAll('templates');
+  },
+
+  async retireUnderperformers(settings) {
+    const templates = await this.getAllTemplates();
+    const minSends = settings.templateMinSends || 20;
+    const retireThresh = settings.templateRetireThreshold || 0.03;
+    let count = 0;
+    for (const t of templates) {
+      if (!t.retired && t.sends >= minSends) {
+        t.reply_rate = t.sends > 0 ? t.replies / t.sends : 0;
+        if (t.reply_rate < retireThresh) {
+          t.retired = true;
+          await DB.put('templates', t);
+          count++;
+        }
+      }
+    }
+    return count;
+  },
+
+  async updateStats(template_id, event) {
+    const t = await DB.get('templates', template_id);
+    if (!t) return;
+    if (event === 'send') t.sends = (t.sends || 0) + 1;
+    if (event === 'open') t.opens = (t.opens || 0) + 1;
+    if (event === 'reply') t.replies = (t.replies || 0) + 1;
+    if (event === 'conversion') t.conversions = (t.conversions || 0) + 1;
+    t.reply_rate = t.sends > 0 ? t.replies / t.sends : 0;
+    t.conversion_rate = t.sends > 0 ? t.conversions / t.sends : 0;
+    t.updated_at = Date.now();
+    await DB.put('templates', t);
+  }
+};
+
+// ============================================================
+// SECTION G — SELF-LEARNING ENGINE
+// ============================================================
+
+const LearningEngine = {
+
+  async runWeeklyAnalysis() {
+    Toast.show('Running self-learning analysis…', 'info');
+    const allLeads = await DB.getAll('leads');
+    const allDomains = await DB.getAll('domains');
+    const allTemplates = await TemplateManager.getAllTemplates();
+    const settings = await DB.getSettings();
+
+    const contacted = allLeads.filter(l => l.outreach_status !== 'not_contacted');
+    const replied = allLeads.filter(l => l.outreach_status === 'replied' || l.outreach_status === 'negotiating');
+    const sold = allLeads.filter(l => l.outreach_status === 'sold-lead' || l.outcome === 'sold');
+    const ghosted = allLeads.filter(l => l.outcome === 'ghosted');
+
+    const byTier = {};
+    allDomains.forEach(d => {
+      const t = d.score_card?.final_tier || 'C';
+      if (!byTier[t]) byTier[t] = { domains: 0, leads: 0, replies: 0, sold: 0 };
+      byTier[t].domains++;
+    });
+    allLeads.forEach(l => {
+      const t = l.domain_tier || 'C';
+      if (!byTier[t]) byTier[t] = { domains: 0, leads: 0, replies: 0, sold: 0 };
+      byTier[t].leads++;
+      if (l.outreach_status === 'replied') byTier[t].replies++;
+      if (l.outcome === 'sold') byTier[t].sold++;
+    });
+
+    const topSubjects = allLeads.filter(l => l.email_subject && l.outreach_status !== 'not_contacted').map(l => l.email_subject).slice(0, 10);
+    const soldDomains = allDomains.filter(d => d.status === 'sold').map(d => ({ domain: d.domain, tier: d.score_card?.final_tier, price: d.sale_price }));
+
+    const systemPrompt = `You are the DOIS self-learning engine. Analyze domain sales performance and extract actionable intelligence. Return only valid JSON.`;
+
+    const prompt = `Analyze domain sales performance data and update intelligence weights.
+
+Performance Data (last 7 days):
+Total leads contacted: ${contacted.length}
+Replies received: ${replied.length}
+Conversions/sold: ${sold.length}
+Ghosted: ${ghosted.length}
+
+By tier breakdown: ${JSON.stringify(byTier)}
+
+Top subject lines used: ${topSubjects.join('; ')}
+
+Domains sold: ${JSON.stringify(soldDomains)}
+
+Active templates: ${allTemplates.length} (${allTemplates.filter(t=>!t.retired).length} active, ${allTemplates.filter(t=>t.retired).length} retired)
+Average reply rate: ${contacted.length > 0 ? ((replied.length/contacted.length)*100).toFixed(1) : 0}%
+
+Current scoring weights: ${JSON.stringify(settings.scoringWeights)}
+
+Return ONLY valid JSON:
+{
+  "top_sale_patterns": ["<pattern1>","<pattern2>","<pattern3>"],
+  "top_ghost_patterns": ["<pattern1>","<pattern2>","<pattern3>"],
+  "score_weight_improvements": ["<suggestion1>","<suggestion2>","<suggestion3>","<suggestion4>","<suggestion5>"],
+  "new_subject_formulas": ["<formula1>","<formula2>","<formula3>"],
+  "best_converting_persona": "<description>",
+  "most_predictive_phases": ["<phase>","<phase>","<phase>"],
+  "updated_weights": {
+    "domain_fit": <1-20>,
+    "funding": <1-20>,
+    "decision_maker": <1-20>,
+    "urgency": <1-20>,
+    "industry_growth": <1-20>,
+    "company_stage": <1-20>,
+    "personalization": <1-20>,
+    "response_probability": <1-20>
+  },
+  "tier_downgrade_recommendations": ["<domain if any>"],
+  "ab_test_hypothesis": "<hypothesis for next week>",
+  "summary": "<2-sentence performance summary>"
+}`;
+
+    try {
+      const { text, model } = await LLMManager.call([{ role: 'user', content: prompt }], systemPrompt);
+      const clean = text.replace(/```json|```/g, '').trim();
+      const match = clean.match(/\{[\s\S]+\}/);
+      const analysis = JSON.parse(match ? match[0] : clean);
+      analysis.llm_used = model;
+      analysis.timestamp = Date.now();
+      analysis.leads_analyzed = allLeads.length;
+
+      await DB.put('learning', analysis);
+
+      if (analysis.updated_weights) {
+        await DB.setSetting('scoringWeights', analysis.updated_weights);
+        await this.rescoreAllLeads(analysis.updated_weights);
+        Toast.show('Scoring weights updated from learning analysis.', 'success');
+      }
+
+      await DB.logActivity('learning', 'Weekly self-learning analysis complete.', '', { summary: analysis.summary });
+      return analysis;
+    } catch (err) {
+      Toast.show('Learning analysis failed: ' + err.message, 'error');
+      throw err;
+    }
+  },
+
+  async rescoreAllLeads(newWeights) {
+    const allLeads = await DB.getAll('leads');
+    const allDomains = await DB.getAll('domains');
+    const domainMap = {};
+    allDomains.forEach(d => { domainMap[d.domain] = d; });
+    const settings = await DB.getSettings();
+    settings.scoringWeights = newWeights;
+
+    let upgraded = 0;
+    for (const lead of allLeads) {
+      if (lead.outreach_status === 'sold-lead' || lead.outcome === 'sold') continue;
+      const domain = domainMap[lead.domain];
+      if (!domain?.score_card) continue;
+      const enriched = {
+        domain_fit_score: lead.domain_fit_score,
+        funding_status: lead.funding_status,
+        decision_maker_authority: lead.decision_maker_authority || 'committee',
+        urgency_for_domain: lead.domain_fit_score,
+        personalization_hooks: (() => { try { return JSON.parse(lead.personalization_hooks || '[]'); } catch { return []; } })(),
+        email_primary: lead.email_primary
+      };
+      const scored = LeadEngine.calculateLeadScore(enriched, domain.score_card, settings);
+      const prevPriority = lead.priority;
+      lead.total_lead_score = scored.total_lead_score;
+      lead.priority = scored.priority;
+      await DB.put('leads', lead);
+      if (scored.priority === 'HIGH' && prevPriority !== 'HIGH') upgraded++;
+    }
+
+    if (upgraded > 0) {
+      Toast.show(`${upgraded} leads upgraded to HIGH after re-scoring.`, 'success');
+    }
+  }
+};
+
+// ============================================================
+// SECTION H — EXPORT ENGINE
+// ============================================================
+
+const ExportEngine = {
+
+  async exportAll() {
+    const allDomains = await DB.getAll('domains');
+    const allLeads = await DB.getAll('leads');
+    const wb = XLSX.utils.book_new();
+
+    // Summary sheet
+    const summaryData = [
+      ['DOIS v5.0 — Export', new Date().toISOString()],
+      ['Total Domains', allDomains.length],
+      ['Total Leads', allLeads.length],
+      ['HIGH Priority', allLeads.filter(l=>l.priority==='HIGH').length],
+      ['Replied', allLeads.filter(l=>l.outreach_status==='replied').length],
+      ['Sold', allLeads.filter(l=>l.outcome==='sold').length]
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summaryData), 'Summary');
+
+    // Domain sheets
+    for (const domain of allDomains) {
+      const sc = domain.score_card || {};
+      const domLeads = allLeads.filter(l => l.domain === domain.domain);
+
+      const header = [
+        ['DOMAIN SCORE CARD'],
+        ['Domain', domain.domain],
+        ['Tier', sc.final_tier || '—'],
+        ['Status', domain.status],
+        ['Ask Price', '$' + (domain.ask_price || 0).toLocaleString()],
+        ['Brand Adoption', (sc.brand_adoption?.total || 0) + '/10'],
+        ['Lexical Velocity', (sc.lexical_velocity?.total || 0) + '/20'],
+        ['Verdict', sc.one_line_verdict || '—'],
+        ['Wholesale', '$' + (sc.valuation?.wholesale || 0).toLocaleString()],
+        ['Retail', '$' + (sc.valuation?.retail || 0).toLocaleString()],
+        [''],
+        ['LEADS'],
+        ['Contact', 'Company', 'Title', 'Email', 'Priority', 'Score', 'Status', 'Outcome', 'LinkedIn', 'Date Found', 'Notes']
+      ];
+
+      domLeads.forEach(l => {
+        header.push([
+          l.contact_name, l.company_name, l.contact_title,
+          l.email_primary, l.priority, l.total_lead_score,
+          l.outreach_status, l.outcome, l.contact_linkedin,
+          l.date_found ? new Date(l.date_found).toLocaleDateString() : '',
+          l.notes
+        ]);
+      });
+
+      const sheetName = domain.domain.replace(/[^a-zA-Z0-9]/g,'_').substring(0,28);
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(header), sheetName);
+    }
+
+    // All leads sheet
+    const leadHeaders = ['Lead ID','Domain','Tier','Company','Contact','Title','Email','Priority','Score','Status','Outcome','LinkedIn','Twitter','Pain Points','Date Found','Sent At','Reply At','Notes','Follow-ups'];
+    const leadRows = allLeads.map(l => [
+      l.lead_id, l.domain, l.domain_tier, l.company_name, l.contact_name,
+      l.contact_title, l.email_primary, l.priority, l.total_lead_score,
+      l.outreach_status, l.outcome, l.contact_linkedin, l.contact_twitter,
+      l.pain_points,
+      l.date_found ? new Date(l.date_found).toLocaleDateString() : '',
+      l.email_sent_at ? new Date(l.email_sent_at).toLocaleDateString() : '',
+      l.reply_received_at ? new Date(l.reply_received_at).toLocaleDateString() : '',
+      l.notes, l.follow_up_count
+    ]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([leadHeaders, ...leadRows]), 'All Leads');
+
+    // Sold domains sheet
+    const soldDomains = allDomains.filter(d => d.status === 'sold');
+    const soldHeaders = ['Domain','Tier','Sale Price','Buyer','Buyer Type','Sold At'];
+    const soldRows = soldDomains.map(d => [
+      d.domain, d.score_card?.final_tier || '—',
+      d.sale_price || 0, d.buyer_company || '—',
+      d.buyer_type || '—',
+      d.sold_at ? new Date(d.sold_at).toLocaleDateString() : ''
+    ]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([soldHeaders, ...soldRows]), 'Sold Domains');
+
+    XLSX.writeFile(wb, `DOIS_Export_${Date.now()}.xlsx`);
+    Toast.show('Export complete.', 'success');
+  },
+
+  async exportDomain(domainId) {
+    const domain = await DB.get('domains', domainId);
+    if (!domain) return;
+    const leads = await DB.getAll('leads', 'domain', domain.domain);
+    const sc = domain.score_card || {};
+
+    const wb = XLSX.utils.book_new();
+    const scoreCardRows = [
+      ['DOMAIN SCORE CARD v5.0'],
+      ['Domain', domain.domain],
+      ['Status', domain.status],
+      ['Tier', sc.final_tier || '—'],
+      ['Ask Price', '$' + (domain.ask_price || 0).toLocaleString()],
+      ['Floor Price', '$' + (domain.floor_price || 0).toLocaleString()],
+      ['Brand Adoption', (sc.brand_adoption?.total || 0) + '/10'],
+      ['Lexical Velocity', (sc.lexical_velocity?.total || 0) + '/20'],
+      ['Founder Test', sc.founder_test?.result || '—'],
+      ['Outbound Pressure', sc.outbound_pressure?.result || '—'],
+      ['Replacement Risk', sc.replacement_risk?.result || '—'],
+      ['Category Fit', sc.category_fit?.result || '—'],
+      ['Naming Pattern', sc.naming_pattern?.result || '—'],
+      ['Wholesale', '$' + (sc.valuation?.wholesale || 0).toLocaleString()],
+      ['Retail', '$' + (sc.valuation?.retail || 0).toLocaleString()],
+      ['Best Case', '$' + (sc.valuation?.best_case || 0).toLocaleString()],
+      ['One-Line Verdict', sc.one_line_verdict || '—'],
+      ['Market Velocity', sc.market_velocity || '—'],
+      ['Active Outreach', sc.active_outreach ? 'YES' : 'NO'],
+      [''],
+      ['REJECTION RISKS'],
+      ...(sc.rejection_risks || []).map(r => [r]),
+      [''],
+      ['STRENGTHS'],
+      ...(sc.strengths || []).map(s => [s]),
+      [''],
+      ['WEAKNESSES'],
+      ...(sc.weaknesses || []).map(w => [w])
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(scoreCardRows), 'Score Card');
+
+    const lh = ['Contact','Company','Title','Email','Priority','Score','Status','Outcome','LinkedIn','Date Found','Notes'];
+    const lr = leads.map(l => [l.contact_name,l.company_name,l.contact_title,l.email_primary,l.priority,l.total_lead_score,l.outreach_status,l.outcome,l.contact_linkedin,l.date_found?new Date(l.date_found).toLocaleDateString():'',l.notes]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([lh,...lr]), 'Leads');
+
+    const sheetName = domain.domain.replace(/[^a-zA-Z0-9]/g,'_').substring(0,28);
+    XLSX.writeFile(wb, `DOIS_${sheetName}_${Date.now()}.xlsx`);
+    Toast.show(`Exported ${domain.domain}`, 'success');
+  }
+};
+
+// ============================================================
+// SECTION I — NOTIFICATION SYSTEM
+// ============================================================
+
+const NotificationSystem = {
+  async sendOwnerEmail(event, domain, lead, settings) {
+    const owner = settings.ownerEmail;
+    if (!owner) return;
+    const subject = `[DOIS ALERT] ${event} — ${domain || ''} — ${new Date().toISOString()}`;
+    const body = [
+      `Domain: ${domain || '—'} | Tier: ${lead?.tier || '—'}`,
+      `Event: ${event}`,
+      lead ? `Lead: ${lead.name || '—'}, ${lead.company || '—'}, Priority: ${lead.priority || '—'}, Score: ${lead.score || '—'}` : '',
+      `Action required: ${lead?.actionRequired ? 'Yes — Check DOIS dashboard' : 'No'}`,
+      `Timestamp: ${new Date().toISOString()}`
+    ].filter(Boolean).join('\n');
+
+    const link = document.createElement('a');
+    link.href = `mailto:${owner}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    link.click();
+  }
+};
+
+// ============================================================
+// SECTION J — UTILITY FUNCTIONS
+// ============================================================
+
+function generateUUID() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = Math.random() * 16 | 0;
+    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+  });
+}
+
+function formatMoney(n) {
+  if (!n) return '$0';
+  if (n >= 1000000) return '$' + (n/1000000).toFixed(1) + 'M';
+  if (n >= 1000) return '$' + Math.round(n/1000) + 'k';
+  return '$' + n.toLocaleString();
+}
+
+function formatDate(ts) {
+  if (!ts) return '—';
+  return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function formatTime(ts) {
+  if (!ts) return '—';
+  return new Date(ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function timeAgo(ts) {
+  if (!ts) return '—';
+  const diff = Date.now() - ts;
+  const m = Math.floor(diff / 60000);
+  const h = Math.floor(m / 60);
+  const d = Math.floor(h / 24);
+  if (d > 0) return `${d}d ago`;
+  if (h > 0) return `${h}h ago`;
+  if (m > 0) return `${m}m ago`;
+  return 'just now';
+}
+
+function tierClass(tier) {
+  const map = { 'S+': 'sp', 'S': 's', 'A': 'a', 'B': 'b', 'C': 'c' };
+  return 'tier-' + (map[tier] || 'c');
+}
+
+function priorityClass(p) {
+  return 'priority-' + (p || 'LOW');
+}
+
+function statusClass(s) {
+  return 'status-' + (s || 'not_contacted').replace(/[^a-z_]/g,'');
+}
+
+function escHtml(str) {
+  if (!str) return '';
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function getTierColor(tier) {
+  const map = { 'S+': '#ffd700', 'S': '#c084fc', 'A': '#60a5fa', 'B': '#94a3b8', 'C': '#ef4444' };
+  return map[tier] || '#94a3b8';
+}
+
+// ============================================================
+// SECTION K — TOAST SYSTEM
+// ============================================================
+
+const Toast = {
+  show(message, type, duration) {
+    type = type || 'info';
+    duration = duration || 3500;
+    const icons = { success: '✓', error: '✗', info: 'ℹ', warning: '⚠' };
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.innerHTML = `<span>${icons[type] || 'ℹ'}</span><span>${escHtml(message)}</span>`;
+    const container = document.getElementById('toast-container');
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.animation = 'slideOut 0.25s ease forwards';
+      setTimeout(() => el.remove(), 250);
+    }, duration);
+  }
+};
+
+// ============================================================
+// SECTION L — MODAL SYSTEM
+// ============================================================
+
+const Modal = {
+  stack: [],
+
+  open(id, html, opts) {
+    opts = opts || {};
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.id = 'modal-overlay-' + id;
+
+    const sizeClass = opts.size === 'xl' ? 'modal-xl' : opts.size === 'lg' ? 'modal-lg' : '';
+    overlay.innerHTML = `<div class="modal ${sizeClass}" id="modal-${id}">${html}</div>`;
+
+    if (!opts.noOverlayClose) {
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) this.close(id);
+      });
+    }
+
+    document.getElementById('modals').appendChild(overlay);
+    this.stack.push(id);
+
+    if (opts.onOpen) opts.onOpen(overlay);
+    return overlay;
+  },
+
+  close(id) {
+    const el = document.getElementById('modal-overlay-' + id);
+    if (el) el.remove();
+    this.stack = this.stack.filter(x => x !== id);
+  },
+
+  closeAll() {
+    this.stack.forEach(id => {
+      const el = document.getElementById('modal-overlay-' + id);
+      if (el) el.remove();
+    });
+    this.stack = [];
+  },
+
+  confirm(title, message, onConfirm, danger) {
+    const id = 'confirm-' + Date.now();
+    const html = `
+      <div class="modal-header">
+        <div class="modal-title">${escHtml(title)}</div>
+        <button class="modal-close" onclick="Modal.close('${id}')">&times;</button>
+      </div>
+      <div class="modal-body"><p style="color:var(--text-secondary)">${escHtml(message)}</p></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="Modal.close('${id}')">Cancel</button>
+        <button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" id="confirm-ok-${id}">Confirm</button>
+      </div>`;
+    this.open(id, html);
+    document.getElementById('confirm-ok-' + id).addEventListener('click', () => {
+      this.close(id);
+      onConfirm();
+    });
+  }
+};
+</script>
